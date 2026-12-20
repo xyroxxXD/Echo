@@ -13,21 +13,25 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The debug build uses Android's development signing key. Keep a separate private signing key for distribution. Review the decoder license below before redistributing binaries.
 
-## Updating to 1.5
+## Updating to 1.6
 
-Install the signed 1.5 APK over the existing installation. Keep the existing app installed. Android requires the same signing certificate for an update. A build on a different development machine typically uses a different debug key. Versions 1.1 through 1.3 use the same schema. Updating from 1.0 adds a monthly listening-time table and leaves the existing tables intact. Existing seven-band custom curves are interpolated onto the ten new frequencies.
+Back up from **Settings → Drive mode & backup → Back up** before updating. Install the [1.6 APK](https://github.com/xyroxxXD/Echo/raw/refs/heads/main/Echo-debug.apk) over the existing app. Echo 1.6 uses the same database schema as 1.5, so playlists, listening history and lyric offsets stay in place.
+
+Android checks that both APKs use the same signing certificate. A GitHub Actions build may have a different debug key. If Android rejects the update, keep your installed copy and its data.
+
+### Earlier versions
+
+Versions 1.1 through 1.3 use the same schema. Updating from 1.0 adds a monthly listening-time table and leaves the existing tables intact. Existing seven-band custom curves are interpolated onto the ten new frequencies.
 
 Version 1.4 moves the database from schema 2 to 4 with Room auto-migrations. It adds tables for decoded waveform peaks, hot cues, early skips and measured tempo and loudness. Existing tables and their data stay as they are. After the update Echo measures tempo and loudness in the background, so the Smart mixes appear once a scan has finished. Lyric offsets saved in 1.3 stay in the database until you next tap −0.5s or +0.5s on a track whose `.lrc` file Echo can write.
 
-Room upgrades schema 4 to 5 in place. The migration adds queue storage and a nullable CUE start time. Echo reads the old playback queue as Main. The package remains `dev.echo`. The SHA-256 fingerprint of the root APK signing certificate is `2d816bb442023749cff210b31ca28fac9b548508dcfa588bccdbc51b3919fb2b`.
+Echo 1.5 upgrades schema 4 to 5 in place. The migration adds queue storage and a nullable CUE start time. Echo reads the old playback queue as Main. The package remains `dev.echo`. The SHA-256 fingerprint of the root APK signing certificate is `2d816bb442023749cff210b31ca28fac9b548508dcfa588bccdbc51b3919fb2b`.
 
-Before updating, use **Settings → Drive mode & backup → Back up**. Keep the installed app and your original audio folders. GitHub Actions builds on ephemeral runners and its APK may use a different key. Android cannot install across incompatible signing keys. Keep the existing installation if you see a key conflict.
-
-## Echo 1.5 controls
+## Echo 1.6 controls
 
 ### Listening
 
-- Open the queue icon beside Library sorting or tap **Up next → Switch queue**. Name a queue and add songs. Returning to a queue restores its position, playback speed and shuffle mode. The database keeps positions at intervals during playback and on pause and queue switches. Named queues stay local. Save them as playlists to include the songs in a library backup.
+- Open the queue icon beside Library sorting or tap **Up next → Switch queue**. Name a queue and add songs. Returning to a queue restores its position, playback speed and shuffle mode. The database keeps positions at intervals during playback and on pause and queue switches. Backups include the active queue, its current track and position. Save other queues as playlists to include their songs in a backup.
 - **Insert after latest inserted** places successive selections in tap order after the current song. **Play next** always uses the first position after it. The numbered repeat options count the current play.
 - Swipe up on the bottom player bar for lyrics. Two lines with identical LRC timestamps display as a primary and secondary line. Long gaps use the last word or an estimated line duration to show instrumental dots. Tap **Audio info** or the format badge to inspect file metadata and output.
 - The timer accepts 1–180 minutes, a local clock time or a track count including the current track. Its fade can last 5, 15, 30 or 60 seconds. A clock time earlier than now means tomorrow.

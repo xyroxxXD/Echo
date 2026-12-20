@@ -1,8 +1,8 @@
-Remember the lyric but forgot the song?
+Echo 1.6 is out for Android.
 
-Search the lyrics saved on your phone, tap the line, and Echo takes you straight to it. Then jump back into your podcast at the exact spot you left off, with your favorite speed already set.
+Pull up the mini-player to follow synced lyrics, skip tracks from the turntable widget or jump to the next chapter of an audiobook. Echo 1.6 also fixes a playback crash and includes your current queue and folder rules in backups.
 
-Echo plays your music, podcasts, and audiobooks offline. No account. No Internet permission. Just the files you choose.
+Your music, podcasts and audiobooks play offline, with no account or Internet permission.
 
-Try the Android 8.0+ debug build
+Download the Android 8.0+ debug build
 https://github.com/xyroxxXD/Echo

@@ -3,17 +3,17 @@
 </p>
 
 <p align="center">
-  <strong>Remember one line from a song? That’s enough.</strong>
+  <strong>Echo 1.6 · Music, podcasts and audiobooks, offline on Android</strong>
 </p>
 
 <p align="center">
-  Search your saved lyrics, tap the line, and hear it again.<br>
-  Switch back to your podcast and pick up right where you left off.
+  Drag the mini-player up to follow the lyrics. Tap a line to hear it again.<br>
+  Switch to your podcast queue and pick up where you left off.
 </p>
 
 <p align="center">
   <a href="https://github.com/xyroxxXD/Echo/raw/refs/heads/main/Echo-debug.apk"><img src="docs/media/download.svg" width="260" alt="Download Echo APK"></a><br>
-  <sub>Version 1.5 · Android 8.0+ · 28.9 MiB · Debug build for testing</sub>
+  <sub>Version 1.6 · Android 8.0+ · 28.2 MiB · Debug build for testing</sub>
 </p>
 
 <p align="center">
@@ -26,21 +26,20 @@
 <br>
 
 <p align="center">
-  <img src="docs/media/hero.png" width="100%" alt="Three Echo screens: Home with a podcast to continue and the Daily mix, Now Playing for Porch Light, and word-by-word lyrics with the current word lit in green.">
+  <img src="docs/media/mix.png" width="31%" alt="Echo Home with Daily mix and Smart mixes.">
+  <img src="docs/media/player.png" width="31%" alt="Now Playing in Turntable view, with the audio format and playback controls.">
+  <img src="docs/media/lyrics.png" width="31%" alt="Synced lyrics with a translation, intro countdown and seek bar.">
 </p>
 
-<br>
+## What’s new in Echo 1.6
 
-## Echo 1.5
+- **Drag to open.** Pull the mini-player up to see Now Playing. Drag down to return to your library. Echo’s new icons carry through both views.
+- **Keep the music going.** This update fixes a playback crash with audio effects off and keeps your shuffle order intact across crossfades.
+- **Play from your home screen.** Play, pause and skip from any of the three widgets. The turntable spins while the music plays.
+- **Find your place.** Jump to Apple-style chapters in M4A and M4B files. Edit a synced lyric line without losing its word timings.
+- **Bring your queue along.** Backups now include folder rules and the active queue. Restore fills an empty queue and leaves an existing one alone.
 
-Switch from a podcast to a gym playlist and back without losing your place. Open **Saved queues** in Library to create a queue for each activity. Echo saves the current song, position, speed and shuffle setting for each queue.
-
-- **Make headphones sound right.** Open Audio FX for center-out EQ controls, a live curve, a spectrum and parametric filters. Import an AutoEQ text profile or tune by ear. Save different settings for the speaker and headphones under **Audio output**.
-- **Follow the words.** Open Lyrics for translations, instrumental countdown dots, word highlighting and a seek bar. Tap the codec badge to inspect the file and output device.
-- **Explore your files.** Browse CUE tracks, search lyrics with typo tolerance, compare possible duplicates or choose **Often played together** on a song. Reorder Home and the bottom tabs from **Home & library**.
-- **Plan a listening session.** Repeat a track two, three or five times, or stop at a clock time, after a duration, or after a chosen number of tracks.
-
-[Read the 1.5 guide](GUIDE.md#echo-15-controls) · [Check update compatibility](GUIDE.md#updating-to-15)
+[Read the 1.6 guide](GUIDE.md#echo-16-controls) · [Check update compatibility](GUIDE.md#updating-to-16)
 
 ## Your collection, on your phone
 
@@ -48,6 +47,8 @@ Echo plays music, podcasts, and audiobooks from the folders you choose. It works
 
 | When you want to… | Try this in Echo |
 | --- | --- |
+| **Switch between activities** | Open Saved queues in Library. Each queue remembers the track, position, speed and shuffle setting. |
+| **Tune your headphones** | Import an AutoEQ profile in Audio FX or adjust the parametric EQ. Save separate settings for each output device. |
 | **Hear something different** | Play the [Daily mix](GUIDE.md#mixes-and-local-radio) on Home and tune it by mood or folder, or try the **Smart mixes**: High-Energy, Late Night Chill and Forgotten Bangers, built from tempo and loudness that Echo measures on the phone. |
 | **Start with one song** | Long-press it and choose **Start local radio** for a queue drawn from the rest of your music. |
 | **Choose a player** | Open [Settings → Player → Now Playing layout](GUIDE.md#personalize-echo) for Turntable, Material 3 Expressive, Liquid Glass, Waveform scrubber or Classic. Drag the mini player up and the player follows your finger. |
@@ -72,13 +73,13 @@ Echo plays music, podcasts, and audiobooks from the folders you choose. It works
 ## Screenshots
 
 <p align="center">
-  <img src="docs/media/player15.png" width="31%" alt="Echo 1.5 playing Morning Light in Turntable view, with the album title, quality badge and bottom controls.">
-  <img src="docs/media/lyrics15.png" width="31%" alt="Bilingual lyrics with an intro countdown and playback controls.">
-  <img src="docs/media/settings.png" width="31%" alt="Searchable settings including Audio output and Cache and storage.">
+  <img src="docs/media/screens/player-drag.png" width="31%" alt="Dragging the player open over an album.">
+  <img src="docs/media/screens/widgets.png" width="31%" alt="Turntable and pill widgets on the Android home screen.">
+  <img src="docs/media/settings.png" width="31%" alt="Searchable settings for playback, audio output, appearance and more.">
 </p>
 
 <details>
-<summary>Explore earlier screens from Echo 1.4</summary>
+<summary>Explore more screens, including earlier player layouts</summary>
 <br>
 
 <table>
@@ -112,7 +113,7 @@ Echo plays music, podcasts, and audiobooks from the folders you choose. It works
   </tr>
 </table>
 
-### New in 1.4
+### Listening tools
 
 <table>
   <tr>
@@ -157,20 +158,6 @@ Echo plays music, podcasts, and audiobooks from the folders you choose. It works
       Drive mode
     </td>
   </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/media/screens/player.png" width="240" alt="Now Playing for Porch Light with the cover, quality badge, seek bar, controls and Up next card."><br>
-      Now Playing
-    </td>
-    <td align="center">
-      <img src="docs/media/screens/player-drag.png" width="240" alt="The player halfway open while being dragged up from the mini player over the album page."><br>
-      Drag to open
-    </td>
-    <td align="center">
-      <img src="docs/media/screens/widgets.png" width="240" alt="Home screen with the turntable and pill player widgets showing Porch Light."><br>
-      Home-screen widgets
-    </td>
-  </tr>
 </table>
 
 <details>
@@ -198,7 +185,7 @@ Echo plays music, podcasts, and audiobooks from the folders you choose. It works
 ## A look inside Echo
 
 <p align="center">
-  <img src="docs/media/mix.png" width="30%" alt="Home shows a Daily mix with a stack of three covers and a play button.">
+  <img src="docs/media/screens/smart-mixes.png" width="30%" alt="Smart mixes on Home.">
   <img src="docs/media/featured.png" width="30%" alt="Home filtered to Podcasts, with a resume card showing the time left and a play button.">
   <img src="docs/media/library.png" width="30%" alt="Library with four color-coded smart playlists and a playlist collage.">
 </p>
@@ -215,10 +202,10 @@ Echo plays music, podcasts, and audiobooks from the folders you choose. It works
 <details>
 <summary>Verify the download</summary>
 
-The SHA-256 checksum for the version 1.5 debug APK is
+The SHA-256 checksum for the version 1.6 debug APK is
 
 ```text
-437d23d552e4e6e4531a563459700a50232ecb304430d5c0a1529e133217406d
+ebd1bd45a3748b07b61aee20a29223e118169810de17477e0706b0710c65dc37
 ```
 
 </details>

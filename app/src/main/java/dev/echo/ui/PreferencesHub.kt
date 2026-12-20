@@ -189,7 +189,7 @@ fun SettingsIndex(query: String, update: (String) -> Unit, open: (String) -> Uni
             }
         }
     }
-    Label("Echo 1.5   ·   On this device", Modifier.padding(vertical = 20.dp))
+    Label("Echo ${dev.echo.BuildConfig.VERSION_NAME}   ·   On this device", Modifier.padding(vertical = 20.dp))
 }
 
 @Composable

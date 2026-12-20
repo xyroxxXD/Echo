@@ -352,6 +352,7 @@ class AndroidTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun miniPlayerDragsOpenAndClosed() {
         val track = sample().copy(title = "Morning Light", uri = "file:///music/example.flac")
         compose.waitForIdle()
@@ -359,14 +360,15 @@ class AndroidTest {
             playback.repository.set(Keys.automatic, false)
             playback.db.synchronize(listOf(track), emptyMap(), emptyList())
         }
-        compose.runOnIdle {
-            playback.player.setMediaItem(track.item())
-            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+        compose.runOnIdle { playback.player.setMediaItem(track.item()) }
+        // The service publishes the paused track on a 300 ms timer. Advance Robolectric's
+        // main looper while waiting for both the playback tick and the Room catalog update.
+        compose.waitUntil(10000) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            playback.bridge.state.value.id == track.id &&
+                compose.onAllNodesWithTag("mini").fetchSemanticsNodes().isNotEmpty()
         }
         compose.mainClock.advanceTimeBy(600)
-        compose.waitUntil(5000) {
-            compose.onAllNodesWithTag("mini").fetchSemanticsNodes().isNotEmpty()
-        }
         // A sideways swipe skips tracks and never opens the player.
         compose.onNodeWithTag("mini").performTouchInput { swipeLeft() }
         compose.onNodeWithContentDescription("Minimize").assertDoesNotExist()
