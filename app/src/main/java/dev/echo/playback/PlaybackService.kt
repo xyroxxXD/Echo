@@ -23,6 +23,7 @@ import org.json.JSONArray
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @AndroidEntryPoint
 class PlaybackService : MediaLibraryService(), Player.Listener {
+    @Inject lateinit var server: dev.echo.data.remote.Navidrome
     @Inject lateinit var db: LibraryDao
     @Inject lateinit var repository: LibraryRepository
     @Inject lateinit var bridge: Playback
@@ -437,6 +438,14 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                     .setEnableDecoderFallback(true),
             )
+            .setMediaSourceFactory(
+                androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+                    androidx.media3.datasource.DefaultDataSource.Factory(
+                        this,
+                        androidx.media3.datasource.DataSource.Factory { ServerSource(server) },
+                    )
+                )
+            )
             .setAudioAttributes(attributes, focus)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -587,7 +596,7 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
         scope.launch {
             repository.catalog.collect {
                 catalog = it
-                if (!restored && it.tracks.isNotEmpty()) {
+                if (!restored && it.index.isNotEmpty()) {
                     restored = true
                     val existing = db.queues()
                     if (existing.isNotEmpty()) {
@@ -982,7 +991,10 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
     }
 
     override fun onPlayerError(error: PlaybackException) {
-        message = error.errorCodeName
+        message =
+            if (current?.remote == true)
+                "Stream unavailable. Check your connection or reconnect to Navidrome."
+            else error.errorCodeName
     }
 
     override fun onDestroy() {

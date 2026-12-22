@@ -40,6 +40,15 @@ private fun decode(size: Int, read: (BitmapFactory.Options) -> Bitmap?): Bitmap?
 }
 
 private fun Artwork.load(context: Context, size: Int): Bitmap? {
+    if (uri.startsWith("nav:")) {
+        val ref = fallback ?: return null
+        return runCatching {
+                val data =
+                    (context.applicationContext as dev.echo.Echo).server.artwork(ref) ?: return null
+                decode(size) { BitmapFactory.decodeByteArray(data, 0, data.size, it) }
+            }
+            .getOrNull()
+    }
     val audio = Uri.parse(uri)
     fun open(location: Uri) =
         if (location.scheme == "file") java.io.File(requireNotNull(location.path)).inputStream()

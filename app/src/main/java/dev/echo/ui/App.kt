@@ -18,15 +18,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import dev.echo.ui.icons.ArrowBack
-import dev.echo.ui.icons.Home
-import dev.echo.ui.icons.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.*
@@ -40,6 +36,9 @@ import dev.echo.data.local.*
 import dev.echo.data.repository.Catalog
 import dev.echo.domain.usecase.*
 import dev.echo.playback.*
+import dev.echo.ui.icons.ArrowBack
+import dev.echo.ui.icons.Home
+import dev.echo.ui.icons.Search
 import dev.echo.viewmodel.MainViewModel
 import java.util.Locale
 import kotlinx.coroutines.*
@@ -226,7 +225,13 @@ fun EchoApp(vm: MainViewModel) {
     }
     val active = data.index[id]
     val context = LocalContext.current
-    val theme = prefs.themeName()
+    val followSystem = isSystemInDarkTheme()
+    val theme =
+        when (val mode = prefs.baseMode()) {
+            "System" -> if (followSystem) "Dark" else "Light"
+            else -> mode
+        }
+    val dynamic = prefs.dynamicArtwork()
     val light = theme == "Light"
     val view = LocalView.current
     SideEffect {
@@ -237,14 +242,19 @@ fun EchoApp(vm: MainViewModel) {
             }
         }
     }
-    var colors by remember { mutableStateOf(Color(0xff242424) to Mint) }
-    LaunchedEffect(active?.art, prefs[Keys.accent], theme) {
+    var colors by
+        remember(light) {
+            mutableStateOf(
+                if (light) Color(0xffeceff1) to Color(0xff125d44) else Color(0xff242424) to Mint
+            )
+        }
+    LaunchedEffect(active?.art, prefs[Keys.accent], theme, dynamic) {
         val fixed =
             prefs[Keys.accent]
                 ?.takeIf { it.matches(Regex("[a-fA-F0-9]{6}")) }
                 ?.let { Color(android.graphics.Color.parseColor("#$it")) }
         val palette =
-            if (theme == "Artwork")
+            if (dynamic)
                 active?.art?.bitmap(context, 220)?.let {
                     withContext(Dispatchers.Default) { Palette.from(it).generate() }
                 }
@@ -264,18 +274,32 @@ fun EchoApp(vm: MainViewModel) {
                         ?: Mint.toArgb()
                 )
         val tone = if (fixed == null && vibrant.mutedCover()) Color(0xffb7acff) else vibrant
-        colors =
-            (when (theme) {
-                "Light" -> Color(0xffdcebd8)
-                "Dark" -> Color(0xff292b30)
-                "AMOLED" -> Color.Black
-                else -> lerp(dark, Color.Black, if (dark.luminance() > .25f) .65f else .23f)
-            }) to
-                (if (light) lerp(tone, Color.Black, .60f)
-                else if (tone.luminance() < .42f) lerp(tone, Color.White, .56f) else tone)
+        val pair = readableTones(dark.toArgb(), tone.toArgb(), light, theme == "AMOLED", dynamic)
+        colors = Color(pair.background) to Color(pair.accent)
     }
-    val tint by animateColorAsState(colors.first, tween(650), label = "Cover tint")
-    val accent by animateColorAsState(colors.second, tween(650), label = "Accent")
+    val interpolate = prefs.motionEnabled()
+    val frame by
+        animateColorAsState(
+            colors.first,
+            if (interpolate) tween(650) else snap(),
+            label = "Cover tint",
+        )
+    val animated by
+        animateColorAsState(
+            colors.second,
+            if (interpolate) tween(650) else snap(),
+            label = "Accent",
+        )
+    // During a light/dark switch, use the new surface until its animation can carry the text.
+    val tint = if (contrastOf(frame.toArgb(), if (light) 0 else -1) < 9.0) colors.first else frame
+    // Guard intermediate frames when moving between covers.
+    val accent =
+        if (
+            contrastOf(animated.toArgb(), tint.toArgb()) < 4.5 ||
+                contrastOf(animated.toArgb(), if (light) -1 else 0) < 4.5
+        )
+            Color(readableTones(tint.toArgb(), animated.toArgb(), light, false, false).accent)
+        else animated
     val bg =
         when (theme) {
             "Light" -> Color(0xfffafaf7)

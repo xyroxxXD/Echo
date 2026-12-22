@@ -1,0 +1,32 @@
+# Echo 1.7 security review
+
+## Scope and findings
+
+This review covered the local 1.7 candidate based on `d786378`, the reachable repository history and the debug APK. It found no obvious credential exfiltration, embedded tracking SDK, downloaded executable code or unexplained executable in the inspected paths. This is a limited review, not a guarantee of safety.
+
+### What changes with Navidrome
+
+- Comparing the merged APK manifests showed one additional permission over 1.6, Android's INTERNET permission. The new client uses the server address the user supplies. It calls Subsonic endpoints for sign-in, library listings, search, playlists, artwork, lyrics, audio streaming and downloads. Browsing can send search terms. Playback and downloads send media IDs. The lyrics fallback sends artist and title. Android may also contact the server through scheduled downloads or restored playback.
+- The release disables cleartext traffic. The client requires HTTPS, checks server responses and uses Android’s normal certificate validation. It refuses redirects and credentials embedded in URLs. No general-purpose server URL from a playlist is passed to the streaming client.
+- Subsonic authentication uses a random salt and the protocol’s MD5 token with each request. Request URLs include sensitive authentication parameters. Use a unique password and configure server and reverse-proxy logs to omit query strings. TLS and server security matter.
+- Server, username and password are encrypted with AES-GCM using an Android Keystore key. They live outside Room, DataStore and exported backups. A successful sign-in stores the credentials. Sign-out clears the account. The test account store runs in memory, so these checks do not prove hardware-backed key storage.
+- Media3 and Room receive account-scoped song references. They are identifiers, not encryption. Downloads, metadata, lyrics, artwork and listening history are accessible to the app after sign-out. Downloaded audio is stored in private app files without additional encryption. Exported backups and playlists can reveal listening habits.
+- Download file names are derived from hashed references. The worker checks available space, transfer size when known and Android audio-track detection before renaming a temporary file. These checks do not authenticate the audio content. Connect only to a server you trust.
+
+## Checks performed
+
+- Reviewed the Android manifest, exported media and widget entry points, the non-exported lyric card provider, network and file paths, build settings, scripts and CI. The GitHub workflow has read-only contents access. Its external actions use version tags. Pinning reviewed commit hashes would reduce supply-chain risk.
+- Scanned working files, readable members of the APK and wrapper, and 653 raw Git blobs from 95 reachable commits for common token patterns, private keys, literal credentials, authorization headers and URL credentials. No matches required remediation. Old archived binaries were scanned as raw blobs. No access to deleted remote objects, private logs, ignored files or other clones was assumed.
+- Checked Git object integrity and archive readability. The only tracked executable archives identified were the Android APK and Gradle wrapper JAR. All 12 APK native libraries matched the corresponding cached AndroidX Graphics Path, AndroidX DataStore and Jellyfin decoder AARs byte for byte. The wrapper matched the JAR in the Gradle 8.10.2 distribution. The distribution ZIP matched the pinned SHA-256. The APK’s DebugProbesKt.bin matched Kotlin coroutines 1.9.0. Cached Gradle JARs and AARs were checked against their local cache digests. A cache match shows consistency only.
+- Queried GitHub’s public Maven advisory database for the first 125 resolved app coordinates. This identified **GHSA-xxph-c9ww-hj94** (CVE-2026-102554, high severity) in transitive Guava 33.3.1-android. The advisory concerns excessive memory allocation during Java object deserialization. I found no direct use of Java object input streams or readObject in Echo’s production Kotlin code. That check cannot rule out indirect exposure. Gradle resolved the first patched version, **33.7.2-android**, and WorkManager **2.10.0** for downloads. Repeating the GitHub advisory queries on all 125 Maven coordinates in the updated debug app lint model returned no matches. This check covers the app libraries in that model. It excludes build plugins, system libraries and vulnerabilities missing from the advisory database, including those tracked only against upstream native libraries.
+- GitHub reported that Dependabot alerts were disabled. This integration lacked permission for secret-scanning alerts. No independent malware scanner, full transitive vulnerability scan, native source audit, TLS traffic capture or device penetration test was run.
+
+## Release checks
+
+- The final debug APK passed signature verification, ZIP integrity and four-byte alignment checks. Its package and signing certificate match the repository’s 1.6 debug APK. The version code advances from 7 to 8. Repackaging removed unused space and preserved all 1,304 entries byte for byte.
+- Gradle completed 167 tests with no failures or skips. The in-process HTTP fixture exercises sign-in, browse, search, playlists, range reads and a download into a temporary file. The test publishes it, records completion, signs out and reads bytes through the Media3 data source. It also checks rejection after truncation. This does not test audible playback, real TLS, the platform audio validator or Android scheduling. Separate FFmpeg checks confirmed unchanged decoded audio after seven tag-edit round trips.
+- Lint reported 0 errors and 22 warnings. Thirteen concern dependency updates, six concern Compose naming and one concerns an obsolete resource qualifier. The remaining two concern the exported playback service and Android 12+ data extraction rules. The media service supports external controllers. Check controller permissions before exposing private catalogs. Backup is disabled in the manifest, but device transfer behavior can vary. The credential vault uses the no-backup directory and a device key.
+
+## Before distribution
+
+Use the [device checklist](../GUIDE.md#verification) for live login, offline playback and upgrades. The APK is debuggable. Keep signing keys private and use a managed release key for a production channel. Review the [GPL decoder requirements](../GUIDE.md#decoder-license) before redistributing binaries.

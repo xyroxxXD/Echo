@@ -1,8 +1,6 @@
-Echo 1.6 is out for Android.
+Echo 1.7 brings your Navidrome library to Android. Stream a playlist at home, save it before the train ride and open Downloads when the signal drops. Follow synced lyrics, match the player to your album cover or keep your favorite accent.
 
-Pull up the mini-player to follow synced lyrics, skip tracks from the turntable widget or jump to the next chapter of an audiobook. Echo 1.6 also fixes a playback crash and includes your current queue and folder rules in backups.
+Local files still play without an account. Optional Navidrome connections require HTTPS.
 
-Your music, podcasts and audiobooks play offline, with no account or Internet permission.
-
-Download the Android 8.0+ debug build
+Android 8.0+ · Debug build for testing
 https://github.com/xyroxxXD/Echo

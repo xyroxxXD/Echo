@@ -430,6 +430,42 @@ class AndroidTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun serverAndDownloadsAreOptional() {
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Navidrome").performClick()
+        compose.onNodeWithText("Server URL").assertExists()
+        compose.onNodeWithText("Password").assertExists()
+        compose.onNodeWithText("Connect").assertIsNotEnabled()
+        capture(".server.png")
+        compose.onNodeWithContentDescription("Downloads").performClick()
+        compose.onNodeWithText("Open Navidrome").assertExists()
+        capture(".offline.png")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        runBlocking {
+            playback.repository.set(Keys.theme, "Dark")
+            playback.repository.set(Keys.dynamic, true)
+        }
+        compose.onNodeWithText("Appearance").performClick()
+        val dynamic = hasText("Dynamic artwork colors")
+        compose.waitUntil(10000) {
+            compose.onAllNodes(dynamic and isOn()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(dynamic).performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodes(dynamic and isOff()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Light").performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodes(hasText("Light") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals("Light", runBlocking { playback.repository.options.first().baseMode() })
+        assertFalse(runBlocking { playback.repository.options.first().dynamicArtwork() })
+        capture(".appearance.png")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun playerDockAndQueueTools() {
         val song =
             sample()
@@ -471,7 +507,17 @@ class AndroidTest {
         capture(".player.png")
         compose.onNodeWithContentDescription("Lyrics").performClick()
         compose.onNodeWithContentDescription("Play or pause").assertIsDisplayed()
+        compose.onNodeWithText("Early light", substring = true).performClick()
+        compose.waitUntil(10000) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+            playback.bridge.state.value.position == 5000L
+        }
+        compose.onNodeWithText("Luz temprana", substring = true).assertIsDisplayed()
         capture(".lyrics.png")
+        compose.runOnIdle {
+            playback.player.seekTo(1245L)
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+        }
         compose.onAllNodesWithContentDescription("Back").onLast().performClick()
         compose.onNodeWithContentDescription("Audio info").performClick()
         compose.onNodeWithText("Audio signal specs").assertExists()

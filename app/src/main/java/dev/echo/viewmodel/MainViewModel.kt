@@ -15,15 +15,30 @@ import kotlinx.coroutines.flow.*
 @HiltViewModel
 class MainViewModel
 @Inject
-constructor(private val library: Library, val audio: Listen, val tags: EditTags) : ViewModel() {
+constructor(
+    val downloads: dev.echo.data.remote.Downloads,
+    val server: dev.echo.data.remote.Navidrome,
+    private val library: Library,
+    val audio: Listen,
+    val tags: EditTags,
+) : ViewModel() {
     private fun <T> Flow<T>.live(initial: T) =
         stateIn(viewModelScope, SharingStarted.Eagerly, initial)
+
+    val offline = downloads.entries.live(emptyList())
+    val offlineGroups = downloads.collections.live(emptyList())
+
+    fun download(items: List<Track>, group: dev.echo.data.remote.Page? = null) = run {
+        downloads.enqueue(items, group)
+        messages.emit("See Downloads for progress")
+    }
 
     val recap = library.recap
     val history = library.history
 
     /** Tracks with their stored tags, for tools that rewrite tags. */
     suspend fun storedTracks() = library.stored()
+
     val features = library.features.live(emptyList())
     val db = library.catalog.live(Catalog())
     val initialTab =
@@ -109,6 +124,11 @@ constructor(private val library: Library, val audio: Listen, val tags: EditTags)
         }
     }
 
+    fun playServer(songs: List<Track>, index: Int, enqueue: Boolean = false) = run {
+        server.remember(songs)
+        if (enqueue) audio.queue(songs, false) else audio.play(songs, index)
+    }
+
     fun playResult(track: Track, results: List<Shelf>, mode: String?) = run {
         val catalog = db.value
         val list =
@@ -182,7 +202,11 @@ constructor(private val library: Library, val audio: Listen, val tags: EditTags)
     }
 
     /** Lyrics studio: false when no .lrc file could be written next to the audio. */
-    suspend fun saveLyrics(t: Track, text: String) = library.saveLyrics(t, text)
+    suspend fun saveLyrics(t: Track, text: String): Boolean {
+        if (!t.remote) return library.saveLyrics(t, text)
+        library.storeLyrics(t, text)
+        return true
+    }
 
     suspend fun storeLyrics(t: Track, text: String) = library.storeLyrics(t, text)
 

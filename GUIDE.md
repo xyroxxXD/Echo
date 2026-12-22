@@ -1,6 +1,6 @@
 # Echo
 
-Echo is a local music and podcast player for Android 8.0 and newer. The app has no Internet permission. Room stores the library and playback state in the app sandbox. Preferences live in DataStore. No accounts or streaming services are involved.
+Echo is an offline-first music, audiobook and podcast player for Android 8.0 and newer. Local files work without an account. Optional Navidrome support uses the Internet permission. Room stores the library and playback state, DataStore stores preferences, and the Navidrome account has separate encrypted storage.
 
 ## Build and run
 
@@ -13,9 +13,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The debug build uses Android's development signing key. Keep a separate private signing key for distribution. Review the decoder license below before redistributing binaries.
 
-## Updating to 1.6
+## Updating to 1.7
 
-Back up from **Settings → Drive mode & backup → Back up** before updating. Install the [1.6 APK](https://github.com/xyroxxXD/Echo/raw/refs/heads/main/Echo-debug.apk) over the existing app. Echo 1.6 uses the same database schema as 1.5, so playlists, listening history and lyric offsets stay in place.
+Back up from **Settings → Drive mode & backup → Back up** before updating. Install the [1.7 APK](https://github.com/xyroxxXD/Echo/raw/refs/heads/main/Echo-debug.apk) over the existing app. Echo 1.7 migrates Room schema 5 to 6, adding download and collection tables. The migration keeps the existing tables for playlists, history and lyric offsets.
 
 Android checks that both APKs use the same signing certificate. A GitHub Actions build may have a different debug key. If Android rejects the update, keep your installed copy and its data.
 
@@ -27,7 +27,21 @@ Version 1.4 moves the database from schema 2 to 4 with Room auto-migrations. It 
 
 Echo 1.5 upgrades schema 4 to 5 in place. The migration adds queue storage and a nullable CUE start time. Echo reads the old playback queue as Main. The package remains `dev.echo`. The SHA-256 fingerprint of the root APK signing certificate is `2d816bb442023749cff210b31ca28fac9b548508dcfa588bccdbc51b3919fb2b`.
 
-## Echo 1.6 controls
+## Navidrome and downloads
+
+1. Open **Settings → Navidrome**. Use the final HTTPS address of the server including any installation prefix. Leave off the REST endpoint, query strings and credentials. Echo rejects HTTP, redirects and certificates Android does not trust.
+2. Enter your username and password. **Connect** checks the Subsonic API before storing credentials. If login fails, verify the address, server account permissions and reverse proxy. Use **Browse server** or **Library → Navidrome**.
+3. Browse albums, artists, songs and playlists or search the server. Tap a song to play, use the plus button to queue, or choose **Load more** for additional results. Streaming requests the original audio, so data use depends on the file.
+4. Save a single song with the download icon. Inside an album or playlist use **Download** to save the collection in order. Saving the same song twice uses one audio file. A saved collection reflects the list when you downloaded it. Download again after changing the playlist on your server.
+5. In **Library → Downloads**, tap **Play offline** for completed songs. Open a collection to play its saved tracks. Echo tries saved audio before streaming. A download stays in app storage until removed or app data is cleared. Android can evict cached artwork separately.
+6. **Settings → Cache & storage → Unmetered downloads only** applies to new requests. Android can pause work when storage is low or when network conditions change. A retry restarts the file. Check free space and server permissions if a transfer fails. Echo checks audio with Android’s media extractor, so a format that streams through the fallback decoder may fail download validation.
+7. Cancel a transfer or remove a song from **Downloads**. Removing a song affects every saved collection that references it. **Clear all downloads** removes the saved audio. Neither action modifies the server.
+
+**Privacy on shared devices.** Echo stores one account in an encrypted file protected by Android Keystore. **Sign out** removes that login. Downloaded music, artwork, lyric text, track metadata and playback history can remain in app storage. Clear downloads and the artwork cache separately. Echo’s backup excludes credentials and audio files. Treat exported library files as private because they can include listening history and track references.
+
+**Lyrics.** Open Lyrics while listening to a server track. Echo tries structured lyrics, then plain text by artist and title when available. It caches returned text, and also tries to fetch it after downloading audio. Edits and timing offsets for Navidrome tracks stay in Echo. Only local tracks support writing tags and sidecars.
+
+## Player controls
 
 ### Listening
 
@@ -77,7 +91,7 @@ For a separate image, put `Song.jpg`, `Song.jpeg`, `Song.png` or `Song.webp` bes
 
 Search Settings for a term like “vinyl”, “crossfade” or “folders” to find its category. Under **Home & library**, choose the opening tab, hide individual Home sections or turn on compact track rows.
 
-In **Settings → Appearance**, choose Dynamic artwork, Light, Dark or AMOLED black. Artwork mode derives its palette from the playing track. A fixed accent changes the highlights. Choose a layout under **Settings → Player → Now Playing layout**. The blurred backdrop applies to the player and lyrics. Liquid Glass always uses blur.
+In **Settings → Appearance**, choose System, Light, Dark or AMOLED. Toggle **Dynamic artwork colors** independently of that choice. Choose a swatch or type a six-digit hex color for a fixed accent. **Follow artwork** clears the override and enables artwork colors. Echo adjusts the shade to preserve contrast. Choose a layout under **Settings → Player → Now Playing layout**. The blurred backdrop applies to the player and lyrics. Liquid Glass always uses blur.
 
 | Player style | What changes |
 | --- | --- |
@@ -89,7 +103,7 @@ In **Settings → Appearance**, choose Dynamic artwork, Light, Dark or AMOLED bl
 
 Under **Player**, preview rounded, square or rotating vinyl artwork with a Flow, Gradient, Blur or Solid background. Flow moves during playback. Choose a floating, docked or compact mini-player. Toggle haptics, scrolling titles, quality badges and the Up next card individually. Under **Appearance**, **Blurred letterbox for wide artwork** shows video thumbnails in full over a blurred fill, and **App icon** switches the launcher icon between Classic Emerald, Neon Coral, AMOLED Minimal and Retro Vinyl. Android closes Echo's window when the icon changes, but playback continues. **Appearance → Reduce motion** limits transitions, animated backgrounds, record rotation and title scrolling.
 
-Under **Lyrics**, adjust font size, alignment, inactive line contrast and whether the screen stays awake. Scroll away from the current verse to suspend automatic scrolling. Tap **Follow** to resume.
+Under **Lyrics**, adjust font size, alignment, translations, inactive line contrast and whether the screen stays awake. Tap a timestamped line to seek. Scroll away from the current verse to suspend automatic scrolling. Tap **Follow** to resume.
 
 The waveform appears after Android decodes the audio locally. For files longer than ten minutes Echo samples short windows across the track. The ordinary slider stays available while loading and for formats unsupported by the device's waveform decoder. Playback may still work through the bundled FFmpeg extension.
 
@@ -138,6 +152,7 @@ Echo adapts these interaction ideas to a local library. The app builds queues on
 - `data/local` contains the Room schema, folder scanner, binary tag codecs, settings and Coil artwork fetcher.
 - `data/repository` provides library flows, tag transactions, playlist I/O and the playback interface.
 - `domain/usecase` handles browsing, search, lyrics, library mutations and queue selection.
+- `data/remote` contains the HTTPS Subsonic client, Android Keystore account storage and WorkManager downloads. `playback/ServerSource.kt` resolves opaque track IDs to verified local files or streaming requests.
 - `playback` owns the Media3 library service, Android Auto callbacks, audio effects, crossfading, transport state, shake detection, skip logging and the Quick Settings tile.
 - `viewmodel`, `ui` and `widget` contain the activity state, Material 3 screens and Glance widgets. `ui/icons` holds Echo's own icon set.
 - `AGENTS.md` and `CLAUDE.md` give coding agents the build commands, conventions and rules for this repository.
@@ -147,6 +162,9 @@ Echo adapts these interaction ideas to a local library. The app builds queues on
 Run `scripts/verify-tags.sh` with FFmpeg and FFprobe installed for generated audio fixtures and decoded SHA-256 comparisons. It exercises MP3, Vorbis, Opus, FLAC and M4A edits (faststart, moov-last and ALAC) as well as WAV format parsing. The regular unit test task includes Robolectric Android 15 tests. The first run downloads the instrumented Android platform from Maven Central.
 
 Before a release, check the following on target devices.
+
+- Update from 1.6 with playlists, history and offsets present. Sign in to Navidrome over HTTPS, reboot, verify the saved login, seek in a stream, fetch lyrics and sign out.
+- Save an album and a playlist with repeated tracks, interrupt the network, retry, switch to airplane mode and restart Echo. Verify playback and removal on the device, then confirm the server originals remain intact.
 
 - Deny and grant library permission, connect removable storage, select nested folder rules, change a sidecar, edit a backed-up track and validate it with a second player.
 - Listen across adjacent album tracks and unrelated tracks, change audio routes during overlap, try EQ with the device's supported effects, and check media volume and sleep fade behavior.

@@ -18,22 +18,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItems
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import dev.echo.ui.icons.Sort
-import dev.echo.ui.icons.ViewList
-import dev.echo.ui.icons.Add
-import dev.echo.ui.icons.AutoAwesome
-import dev.echo.ui.icons.Close
-import dev.echo.ui.icons.FileOpen
-import dev.echo.ui.icons.Folder
-import dev.echo.ui.icons.GridView
-import dev.echo.ui.icons.Insights
-import dev.echo.ui.icons.MoreVert
-import dev.echo.ui.icons.PlayArrow
-import dev.echo.ui.icons.Radar
-import dev.echo.ui.icons.Search
-import dev.echo.ui.icons.Settings
-import dev.echo.ui.icons.Shuffle
-import dev.echo.ui.icons.QueueMusic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +33,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.echo.data.local.*
 import dev.echo.domain.usecase.*
 import dev.echo.playback.*
+import dev.echo.ui.icons.Add
+import dev.echo.ui.icons.AutoAwesome
+import dev.echo.ui.icons.Close
+import dev.echo.ui.icons.FileOpen
+import dev.echo.ui.icons.Folder
+import dev.echo.ui.icons.GridView
+import dev.echo.ui.icons.Insights
+import dev.echo.ui.icons.MoreVert
+import dev.echo.ui.icons.PlayArrow
+import dev.echo.ui.icons.QueueMusic
+import dev.echo.ui.icons.Radar
+import dev.echo.ui.icons.Search
+import dev.echo.ui.icons.Settings
+import dev.echo.ui.icons.Shuffle
+import dev.echo.ui.icons.Sort
+import dev.echo.ui.icons.ViewList
 import dev.echo.viewmodel.MainViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -486,6 +486,8 @@ fun LibraryScreen() {
     val sort = prefs[Keys.sort] ?: "Recently Added"
     val importer = rememberLauncherForActivityResult(OpenDocument()) { it?.let(vm::load) }
     val category = nav.category
+    if (category == "Downloads") return OfflineLibrary { nav.category = "Playlists" }
+    if (category == "Navidrome") return ServerLibrary { nav.category = "Playlists" }
     if (category == SKIP_RADAR) return SkipRadarScreen { nav.category = "Playlists" }
     val path = nav.folder
     val folder = category == "Folders" && path.isNotBlank()
@@ -519,6 +521,8 @@ fun LibraryScreen() {
     Chips(
         listOf(
             "Playlists",
+            "Navidrome",
+            "Downloads",
             "Artists",
             "Albums",
             "Songs",

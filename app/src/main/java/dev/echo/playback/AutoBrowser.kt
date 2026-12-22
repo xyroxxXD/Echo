@@ -170,7 +170,8 @@ open class AutoBrowser(
         if (track == null) MediaItemsWithStartPosition(selected, startIndex, startPositionMs)
         else {
             val queue =
-                if (track.podcast)
+                if (track.remote) listOf(track)
+                else if (track.podcast)
                     episodeQueue(track, tracks, progress.filterValues { it.done }.keys)
                 else tracks.filter { !it.podcast && it.albumId == track.albumId }
             val position =

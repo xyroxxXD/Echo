@@ -19,19 +19,18 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import dev.echo.ui.icons.Add
-import dev.echo.ui.icons.Close
-import dev.echo.ui.icons.CreateNewFolder
-import dev.echo.ui.icons.Remove
-import dev.echo.ui.icons.Sync
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
@@ -41,6 +40,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.echo.data.local.*
 import dev.echo.domain.usecase.*
 import dev.echo.playback.*
+import dev.echo.ui.icons.Add
+import dev.echo.ui.icons.Close
+import dev.echo.ui.icons.CreateNewFolder
+import dev.echo.ui.icons.Remove
+import dev.echo.ui.icons.Sync
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -68,12 +72,12 @@ fun Toggle(label: String, key: Preferences.Key<Boolean>, default: Boolean = fals
     Row(
         Modifier.fillMaxWidth()
             .target(label)
-            .clickable { vm.set(key, !value) }
+            .toggleable(value = value, role = Role.Switch) { vm.set(key, it) }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f))
-        Switch(checked = value, onCheckedChange = { vm.set(key, it) })
+        Switch(checked = value, onCheckedChange = null)
     }
 }
 
@@ -187,6 +191,7 @@ fun SettingsScreen() {
                                 )
                                     nav.sheet = "Equalizer"
                             }
+                        "Navidrome" -> ServerSettings()
                         "Local library" -> {
 
                             Text(
@@ -238,14 +243,75 @@ fun SettingsScreen() {
                         "Appearance" -> {
                             Section("Color mode")
 
-                            Choices(
-                                listOf("Artwork", "Light", "Dark", "AMOLED"),
-                                prefs.themeName(),
-                            ) {
+                            Choices(listOf("System", "Light", "Dark", "AMOLED"), prefs.baseMode()) {
+                                vm.set(Keys.dynamic, prefs.dynamicArtwork())
                                 vm.set(Keys.theme, it)
                             }
-
+                            Toggle("Dynamic artwork colors", Keys.dynamic, prefs.dynamicArtwork())
+                            Text(
+                                "Tint backgrounds and controls from the playing cover. A fixed accent takes priority for controls.",
+                                color = Dim,
+                            )
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .padding(top = 14.dp)
+                                    .clip(CardShape)
+                                    .background(Tint.current)
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Art(Active.current, Modifier.size(52.dp))
+                                Names(
+                                    Active.current?.title ?: "Theme preview",
+                                    prefs.baseMode() + " · " + prefs.playerStyle(),
+                                    Modifier.weight(1f).padding(horizontal = 10.dp),
+                                )
+                                Icon(
+                                    Icons.Rounded.PlayArrow,
+                                    null,
+                                    Modifier.size(36.dp)
+                                        .background(Accent, CircleShape)
+                                        .padding(6.dp),
+                                    tint = OnAccent,
+                                )
+                            }
                             Section("Accent")
+                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                listOf(
+                                        "B4F59D" to "Mint",
+                                        "7DCFFF" to "Sky",
+                                        "C4A7FF" to "Iris",
+                                        "FF99B5" to "Rose",
+                                        "FFBE75" to "Apricot",
+                                    )
+                                    .forEach { (hex, name) ->
+                                        IconButton({
+                                            accent = hex
+                                            vm.set(Keys.accent, hex)
+                                        }) {
+                                            Box(
+                                                Modifier.size(35.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        Color(
+                                                            android.graphics.Color.parseColor(
+                                                                "#" + hex
+                                                            )
+                                                        )
+                                                    )
+                                                    .semantics { contentDescription = name },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (prefs[Keys.accent] == hex)
+                                                    Icon(
+                                                        Icons.Rounded.Check,
+                                                        null,
+                                                        tint = Color.Black,
+                                                    )
+                                            }
+                                        }
+                                    }
+                            }
                             OutlinedTextField(
                                 accent,
                                 {
@@ -269,7 +335,7 @@ fun SettingsScreen() {
                                 }
                                 TextButton(
                                     onClick = {
-                                        vm.set(Keys.theme, "Artwork")
+                                        vm.set(Keys.dynamic, true)
                                         accent = ""
                                         vm.set(Keys.accent, "")
                                     }

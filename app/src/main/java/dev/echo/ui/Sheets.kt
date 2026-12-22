@@ -15,21 +15,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import dev.echo.ui.icons.PlaylistAdd
-import dev.echo.ui.icons.PlaylistPlay
-import dev.echo.ui.icons.QueueMusic
-import dev.echo.ui.icons.Album
-import dev.echo.ui.icons.Close
-import dev.echo.ui.icons.Delete
-import dev.echo.ui.icons.DirectionsCar
-import dev.echo.ui.icons.DeleteOutline
-import dev.echo.ui.icons.DragHandle
-import dev.echo.ui.icons.Edit
-import dev.echo.ui.icons.Favorite
-import dev.echo.ui.icons.FileUpload
-import dev.echo.ui.icons.Person
-import dev.echo.ui.icons.Radio
-import dev.echo.ui.icons.RemoveCircleOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -47,6 +32,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.echo.data.local.*
 import dev.echo.domain.usecase.*
 import dev.echo.playback.*
+import dev.echo.ui.icons.Album
+import dev.echo.ui.icons.Close
+import dev.echo.ui.icons.Delete
+import dev.echo.ui.icons.DeleteOutline
+import dev.echo.ui.icons.DirectionsCar
+import dev.echo.ui.icons.DragHandle
+import dev.echo.ui.icons.Edit
+import dev.echo.ui.icons.Favorite
+import dev.echo.ui.icons.FileUpload
+import dev.echo.ui.icons.Person
+import dev.echo.ui.icons.PlaylistAdd
+import dev.echo.ui.icons.PlaylistPlay
+import dev.echo.ui.icons.QueueMusic
+import dev.echo.ui.icons.Radio
+import dev.echo.ui.icons.RemoveCircleOutline
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -146,7 +146,11 @@ fun Sheets(name: String) {
             "Repeat" -> RepeatPanel(now, ::close)
             "Edit album tracks" ->
                 LazyColumn {
-                    items(nav.menu?.items.orEmpty().filter { it.cueStart == null }) { item ->
+                    items(
+                        nav.menu?.items.orEmpty().filter {
+                            it.cueStart == null && !it.uri.startsWith("nav:")
+                        }
+                    ) { item ->
                         Action(item.title, Icons.Rounded.Edit) {
                             nav.editor = item
                             close()
@@ -265,7 +269,12 @@ fun Sheets(name: String) {
                                 nav.drive = true
                                 close()
                             }
-                        if (s.single && track != null && track.cueStart == null)
+                        if (
+                            s.single &&
+                                track != null &&
+                                track.cueStart == null &&
+                                !track.uri.startsWith("nav:")
+                        )
                             Action("Edit tags", Icons.Rounded.Edit) {
                                 nav.editor = track
                                 close()

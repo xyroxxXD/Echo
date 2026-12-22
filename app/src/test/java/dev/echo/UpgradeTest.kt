@@ -152,6 +152,12 @@ class MigrationTest {
         try {
             runBlocking {
                 val dao = db.library()
+                assertTrue(dao.downloads().first().isEmpty())
+                assertTrue(dao.offlineGroups().first().isEmpty())
+                dao.putDownload(OfflineSong("a", "first", "Waiting"))
+                dao.downloadProgress("a", "stale", "Ready", 1, 1, null)
+                assertEquals("Waiting", dao.download("a")?.state)
+                dao.dropDownload("a")
                 assertTrue(dao.get("a")!!.favorite)
                 assertEquals("Road trip", dao.lists().first().single().name)
                 assertEquals("a", dao.entries().first().single().trackId)

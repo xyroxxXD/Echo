@@ -16,9 +16,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
-import dev.echo.ui.icons.Pause
-import dev.echo.ui.icons.PlayArrow
-import dev.echo.ui.icons.Replay5
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,12 +32,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.echo.data.local.*
 import dev.echo.domain.usecase.*
 import dev.echo.playback.Now
+import dev.echo.ui.icons.Pause
+import dev.echo.ui.icons.PlayArrow
+import dev.echo.ui.icons.Replay5
 import kotlinx.coroutines.flow.collectLatest
 
 /**
  * The playback position, estimated every frame between the player's coarser updates. It watches
- * [now] in an effect, so the caller does not recompose on every update; read the result as late
- * as possible (in a leaf composable, a lambda or a click handler).
+ * [now] in an effect, so the caller does not recompose on every update; read the result as late as
+ * possible (in a leaf composable, a lambda or a click handler).
  */
 @Composable
 fun smoothPosition(now: State<Now>): State<Long> {
@@ -98,8 +98,7 @@ fun LyricsEditor(t: Track, close: () -> Unit) {
             LyricsParser.parse(stored?.text.orEmpty()).filter { it.text.isNotBlank() }
         }
     val offset = stored?.offset ?: 0
-    var text by
-        rememberSaveable(t.id) { mutableStateOf(existing.joinToString("\n") { it.text }) }
+    var text by rememberSaveable(t.id) { mutableStateOf(existing.joinToString("\n") { it.text }) }
     var syncing by rememberSaveable(t.id) { mutableStateOf(false) }
     val lines = remember(text) { Lrc.plain(text) }
     // Keep times from the current lyrics, with the stored offset baked in, while lines match.
@@ -190,8 +189,7 @@ fun LyricsEditor(t: Track, close: () -> Unit) {
                         "writable lyrics tag. Grant folder access in Settings, Local library."
             uri.authority == "media" && Build.VERSION.SDK_INT >= 30 -> {
                 consent =
-                    MediaStore.createWriteRequest(context.contentResolver, listOf(uri))
-                        .intentSender
+                    MediaStore.createWriteRequest(context.contentResolver, listOf(uri)).intentSender
                 return true
             }
             else -> {
@@ -207,7 +205,8 @@ fun LyricsEditor(t: Track, close: () -> Unit) {
         vm.run {
             var handedOff = false
             try {
-                if (vm.saveLyrics(t, lrc())) done("Saved as a .lrc file")
+                if (vm.saveLyrics(t, lrc()))
+                    done(if (t.remote) "Saved on this device" else "Saved as a .lrc file")
                 else handedOff = tagFallback()
             } finally {
                 if (!handedOff) busy = false
@@ -218,7 +217,8 @@ fun LyricsEditor(t: Track, close: () -> Unit) {
     fun start() {
         val write = Manifest.permission.WRITE_EXTERNAL_STORAGE
         if (
-            Build.VERSION.SDK_INT <= 28 &&
+            !t.remote &&
+                Build.VERSION.SDK_INT <= 28 &&
                 ContextCompat.checkSelfPermission(context, write) !=
                     PackageManager.PERMISSION_GRANTED
         )
@@ -295,11 +295,7 @@ fun LyricsEditor(t: Track, close: () -> Unit) {
                 StampClock(here, { position.value }, Modifier.weight(1f))
                 FilterChip(preview, { preview = !preview }, { Text("Preview") }, enabled = here)
             }
-            LazyColumn(
-                Modifier.weight(1f),
-                state = list,
-                contentPadding = PaddingValues(12.dp),
-            ) {
+            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(12.dp)) {
                 itemsIndexed(lines) { i, line ->
                     val highlight = i == target
                     Column(

@@ -210,7 +210,7 @@ constructor(
                                 warnings.add("Check folder access for ${it.path}")
                             }
                         }
-                    val old = db.all().associateBy { it.id }
+                    val old = db.all().filterNot { it.remote }.associateBy { it.id }
                     val seen = hashSetOf<String>()
                     val changed = mutableListOf<Track>()
                     val texts = hashMapOf<String, String>()

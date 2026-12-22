@@ -38,14 +38,14 @@ fun Backdrop(t: Track?, preview: Boolean = false, content: @Composable () -> Uni
             SoftCover(
                 t,
                 Modifier.matchParentSize(),
-                if (!blurred) .17f else if (p.themeName() == "Light") .22f else .34f,
+                if (!blurred) .12f else if (base.luminance() > .5f) .16f else .22f,
             )
             Box(
                 Modifier.matchParentSize()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, base.copy(.72f))))
             )
         }
-        if (tint.mutedCover() && p.themeName() == "Artwork" && mode != "Solid")
+        if (tint.mutedCover() && p.dynamicArtwork() && mode != "Solid")
             AmbientMesh(Modifier.matchParentSize())
         if (ambient)
             ColorFlow(

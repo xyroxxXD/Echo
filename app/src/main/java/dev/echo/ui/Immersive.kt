@@ -54,7 +54,7 @@ fun ColorFlow(modifier: Modifier, running: Boolean) {
     val angle = phase(running, 26000)
     val color = Accent
     val shade = Tint.current
-    val light = Pref.current.themeName() == "Light"
+    val light = Ink.luminance() < .5f
     Canvas(modifier) {
         val theta = angle.value * PI.toFloat() / 180f
         val radius = size.maxDimension * .80f
@@ -62,7 +62,7 @@ fun ColorFlow(modifier: Modifier, running: Boolean) {
             Offset(size.width * (.5f + .45f * cos(theta)), size.height * (.26f + .22f * sin(theta)))
         drawRect(
             Brush.radialGradient(
-                listOf(color.copy(if (light) .19f else .24f), Color.Transparent),
+                listOf(color.copy(if (light) .12f else .15f), Color.Transparent),
                 point,
                 radius,
             )
@@ -150,9 +150,13 @@ fun PlayerCover(t: Track, modifier: Modifier, radius: Int) {
     val seek by
         rememberUpdatedState<(Int) -> Unit> { seconds ->
             val now = vm.audio.state.value
-            val total = (seekNote.takeIf { it * seconds > 0 && seekAlpha.value > 0f } ?: 0) + seconds
-            vm.audio.seek((now.position + seconds * 1000L).coerceIn(0, now.duration.coerceAtLeast(0)))
-            if (p[Keys.haptic] != false) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val total =
+                (seekNote.takeIf { it * seconds > 0 && seekAlpha.value > 0f } ?: 0) + seconds
+            vm.audio.seek(
+                (now.position + seconds * 1000L).coerceIn(0, now.duration.coerceAtLeast(0))
+            )
+            if (p[Keys.haptic] != false)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             seekNote = total
             seekPulse++
         }
@@ -270,13 +274,22 @@ fun Tonearm(playing: Boolean, modifier: Modifier) {
         drawCircle(Color.Black.copy(.35f), size.width * .095f, pivot + Offset(3f, 6f))
         drawCircle(shade, size.width * .09f, pivot)
         drawCircle(metal, size.width * .055f, pivot)
-        val arm = Path().apply {
-            moveTo(pivot.x, pivot.y)
-            lineTo(elbow.x, elbow.y)
-            lineTo(head.x, head.y)
-        }
-        drawPath(arm, Color.Black.copy(.35f), style = Stroke(size.width * .032f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(arm, metal, style = Stroke(size.width * .022f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val arm =
+            Path().apply {
+                moveTo(pivot.x, pivot.y)
+                lineTo(elbow.x, elbow.y)
+                lineTo(head.x, head.y)
+            }
+        drawPath(
+            arm,
+            Color.Black.copy(.35f),
+            style = Stroke(size.width * .032f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+            arm,
+            metal,
+            style = Stroke(size.width * .022f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
         rotate(38f, head) {
             drawRoundRect(
                 shade,

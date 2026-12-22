@@ -44,6 +44,7 @@ fun Modifier.target(label: String): Modifier {
 private val themeKeys =
     setOf(
             Keys.theme,
+            Keys.dynamic,
             Keys.accent,
             Keys.background,
             Keys.coverShape,
@@ -55,6 +56,7 @@ private val themeKeys =
             Keys.breathe,
             Keys.reduceMotion,
             Keys.lyricFont,
+            Keys.translations,
             Keys.lyricAlign,
             Keys.cardTheme,
         )
@@ -86,6 +88,7 @@ fun StoragePanel() {
         }
     }
     Label("Cache files rebuild as needed. Clearing them preserves playlists and history.")
+    DownloadSpace()
     Section("Settings & theme")
     var themeOnly by remember { mutableStateOf(false) }
     val export =
@@ -189,6 +192,7 @@ internal val targets =
         "Appearance" to
             listOf(
                 "Color mode",
+                "Dynamic artwork colors",
                 "Accent",
                 "Artwork",
                 "Blurred letterbox for wide artwork",
@@ -214,7 +218,13 @@ internal val targets =
                 "Up next card",
             ),
         "Lyrics" to
-            listOf("Text", "Font size", "Dim inactive lines", "Keep screen awake during lyrics"),
+            listOf(
+                "Text",
+                "Font size",
+                "Show translations",
+                "Dim inactive lines",
+                "Keep screen awake during lyrics",
+            ),
         "Home & library" to
             listOf(
                 "Open Echo on",
@@ -265,7 +275,13 @@ internal val targets =
                 "Pause at zero volume",
                 "Ignore brief podcast ducks",
             ),
-        "Cache & storage" to listOf("Storage on device", "Settings & theme"),
+        "Cache & storage" to
+            listOf(
+                "Storage on device",
+                "Settings & theme",
+                "Offline music",
+                "Unmetered downloads only",
+            ),
     )
 
 private fun portableType(key: String): String? =
@@ -297,6 +313,8 @@ private fun portableType(key: String): String? =
         "eq",
         "bands",
         "sort" -> "string"
+        "dynamicArtwork",
+        "wifiOnly",
         "extractFeat",
         "party",
         "breathe",
@@ -315,6 +333,7 @@ private fun portableType(key: String): String? =
         "scrollTitles",
         "keepAwake",
         "showQuality",
+        "lyricTranslations",
         "dimLyrics",
         "showNext",
         "dense",

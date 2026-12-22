@@ -38,6 +38,27 @@ data class Track(
 )
 
 @Entity
+data class OfflineSong(
+    @PrimaryKey val song: String,
+    val job: String,
+    val state: String,
+    val bytes: Long = 0,
+    val total: Long = 0,
+    val error: String? = null,
+)
+
+@Entity
+data class OfflineGroup(
+    @PrimaryKey val id: String,
+    val title: String,
+    val kind: String,
+    val ids: String,
+)
+
+val Track.remote: Boolean
+    get() = uri.startsWith("nav:")
+
+@Entity
 data class SavedQueue(
     @PrimaryKey val name: String,
     val ids: String,
@@ -320,12 +341,12 @@ abstract class LibraryDao {
     @Query("DELETE FROM Artist") protected abstract suspend fun clearArtists()
 
     @Query(
-        "INSERT OR IGNORE INTO Album SELECT albumId,album,albumArtist FROM Track WHERE available"
+        "INSERT OR IGNORE INTO Album SELECT albumId,album,albumArtist FROM Track WHERE available AND uri NOT LIKE 'nav:%'"
     )
     protected abstract suspend fun albums()
 
     @Query(
-        "INSERT OR IGNORE INTO Artist SELECT artist FROM Track WHERE available UNION SELECT albumArtist FROM Track WHERE available"
+        "INSERT OR IGNORE INTO Artist SELECT artist FROM Track WHERE available AND uri NOT LIKE 'nav:%' UNION SELECT albumArtist FROM Track WHERE available AND uri NOT LIKE 'nav:%'"
     )
     protected abstract suspend fun artists()
 
@@ -352,6 +373,47 @@ abstract class LibraryDao {
     }
 
     // --- Backup and restore (data/repository/Backup.kt) ---
+
+    @Transaction
+    open suspend fun rememberServer(items: List<Track>) {
+        require(items.all { it.remote && it.id == it.uri })
+        write(
+            items.map { song ->
+                get(song.id)?.let {
+                    song.copy(favorite = it.favorite, plays = it.plays, lastPlayed = it.lastPlayed)
+                } ?: song
+            }
+        )
+    }
+
+    @Query("SELECT * FROM OfflineSong ORDER BY rowid")
+    abstract fun downloads(): Flow<List<OfflineSong>>
+
+    @Query("SELECT * FROM OfflineSong WHERE song=:id")
+    abstract suspend fun download(id: String): OfflineSong?
+
+    @Upsert abstract suspend fun putDownload(row: OfflineSong)
+
+    @Query("DELETE FROM OfflineSong WHERE song=:id") abstract suspend fun dropDownload(id: String)
+
+    @Query(
+        "UPDATE OfflineSong SET state=:state,bytes=:bytes,total=:total,error=:error WHERE song=:id AND job=:job"
+    )
+    abstract suspend fun downloadProgress(
+        id: String,
+        job: String,
+        state: String,
+        bytes: Long,
+        total: Long,
+        error: String?,
+    )
+
+    @Upsert abstract suspend fun putGroup(group: OfflineGroup)
+
+    @Query("SELECT * FROM OfflineGroup ORDER BY title COLLATE NOCASE")
+    abstract fun offlineGroups(): Flow<List<OfflineGroup>>
+
+    @Query("DELETE FROM OfflineGroup") abstract suspend fun dropGroups()
 
     /** Runs [block] in one database transaction. */
     @Transaction open suspend fun atomically(block: suspend () -> Unit) = block()
@@ -431,14 +493,17 @@ data class LyricOffset(val id: String, val offset: Long)
             HotCue::class,
             Skip::class,
             TrackFeatures::class,
+            OfflineSong::class,
+            OfflineGroup::class,
         ],
-    version = 5,
+    version = 6,
     autoMigrations =
         [
             AutoMigration(from = 1, to = 2),
             AutoMigration(from = 2, to = 3),
             AutoMigration(from = 3, to = 4),
             AutoMigration(from = 4, to = 5),
+            AutoMigration(from = 5, to = 6),
         ],
 )
 abstract class EchoDb : RoomDatabase() {

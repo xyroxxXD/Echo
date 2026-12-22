@@ -1,11 +1,11 @@
 package dev.echo.data.local
 
-import dev.echo.domain.usecase.failedStamp
-import dev.echo.domain.usecase.needsAnalysis
 import android.content.Context
 import android.media.*
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.echo.domain.usecase.failedStamp
+import dev.echo.domain.usecase.needsAnalysis
 import java.nio.*
 import javax.inject.*
 import kotlin.math.max
@@ -118,7 +118,10 @@ constructor(@ApplicationContext private val context: Context, private val dao: L
         val now = System.currentTimeMillis()
         val todo =
             dao.all().filter {
-                it.available && !it.podcast && needsAnalysis(it.stamp, done[it.id], version, now)
+                it.available &&
+                    !it.remote &&
+                    !it.podcast &&
+                    needsAnalysis(it.stamp, done[it.id], version, now)
             }
         val batch = mutableListOf<TrackFeatures>()
         try {

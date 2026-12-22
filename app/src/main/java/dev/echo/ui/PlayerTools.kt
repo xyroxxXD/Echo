@@ -12,15 +12,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import dev.echo.ui.icons.Bedtime
-import dev.echo.ui.icons.Close
-import dev.echo.ui.icons.GraphicEq
-import dev.echo.ui.icons.Lyrics
-import dev.echo.ui.icons.Pause
-import dev.echo.ui.icons.PlayArrow
-import dev.echo.ui.icons.PlaylistPlay
-import dev.echo.ui.icons.Timer
-import dev.echo.ui.icons.Tune
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +26,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.echo.data.local.*
 import dev.echo.domain.usecase.*
 import dev.echo.playback.*
+import dev.echo.ui.icons.Bedtime
+import dev.echo.ui.icons.Close
+import dev.echo.ui.icons.GraphicEq
+import dev.echo.ui.icons.Lyrics
+import dev.echo.ui.icons.Pause
+import dev.echo.ui.icons.PlayArrow
+import dev.echo.ui.icons.PlaylistPlay
+import dev.echo.ui.icons.Timer
+import dev.echo.ui.icons.Tune
 import java.time.ZonedDateTime
 import kotlin.math.*
 import kotlinx.coroutines.*
@@ -260,7 +260,7 @@ fun SignalPanel(t: Track, now: State<Now>) {
             }
         Section("Storage path")
         androidx.compose.foundation.text.selection.SelectionContainer {
-            Text(t.path, fontSize = 14.sp)
+            Text(if (t.remote) "Navidrome" else t.path, fontSize = 14.sp)
         }
         if (t.cueStart != null) Label("Starts at " + clock(t.cueStart))
     }

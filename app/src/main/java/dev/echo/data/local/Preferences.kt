@@ -12,18 +12,30 @@ private val Context.settings by preferencesDataStore("echo")
 fun Preferences.themeName() =
     this[Keys.theme] ?: if (this[Keys.oled] == true) "AMOLED" else "Artwork"
 
+fun Preferences.dynamicArtwork() = this[Keys.dynamic] ?: (themeName() == "Artwork")
+
+fun Preferences.baseMode() =
+    when (val name = themeName()) {
+        "AMOLED",
+        "System",
+        "Light" -> name
+        else -> "Dark"
+    }
+
 fun Preferences.playerStyle() = this[Keys.style] ?: "Expressive"
 
 fun Preferences.backgroundStyle() =
     this[Keys.background]
-        ?: if (this[Keys.blur] == true) "Blur"
-        else if (themeName() == "Artwork") "Flow" else "Gradient"
+        ?: if (this[Keys.blur] == true) "Blur" else if (dynamicArtwork()) "Flow" else "Gradient"
 
 fun Preferences.motionEnabled() = this[Keys.reduceMotion] != true
 
 fun Preferences.homeVisible(section: String) = this[Keys.hiddenHome]?.contains(section) != true
 
 object Keys {
+    val translations = booleanPreferencesKey("lyricTranslations")
+    val dynamic = booleanPreferencesKey("dynamicArtwork")
+    val wifiOnly = booleanPreferencesKey("wifiOnly")
     val artistSplit = stringPreferencesKey("artistSplit")
     val genreSplit = stringPreferencesKey("genreSplit")
     val searchPlay = stringPreferencesKey("searchPlay")

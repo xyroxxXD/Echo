@@ -14,6 +14,9 @@ import javax.inject.Singleton
 
 @HiltAndroidApp
 class Echo : Application(), coil.ImageLoaderFactory {
+    @javax.inject.Inject lateinit var downloads: dev.echo.data.remote.Downloads
+    @javax.inject.Inject lateinit var server: dev.echo.data.remote.Navidrome
+
     override fun newImageLoader() =
         coil.ImageLoader.Builder(this).components { add(ArtworkFetcher()) }.build()
 }

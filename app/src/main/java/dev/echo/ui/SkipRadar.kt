@@ -21,10 +21,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import dev.echo.ui.icons.Check
-import dev.echo.ui.icons.DeleteOutline
-import dev.echo.ui.icons.PlayArrow
-import dev.echo.ui.icons.Radar
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,6 +37,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.echo.data.local.*
 import dev.echo.data.repository.Catalog
+import dev.echo.ui.icons.Check
+import dev.echo.ui.icons.DeleteOutline
+import dev.echo.ui.icons.PlayArrow
+import dev.echo.ui.icons.Radar
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.*
@@ -55,7 +55,10 @@ data class Skipped(val track: Track, val times: Long, val last: Long)
 fun radar(skips: List<SkipCount>, catalog: Catalog) =
     skips
         .mapNotNull { s ->
-            val track = catalog.index[s.trackId]?.takeUnless { it.podcast || it.cueStart != null }
+            val track =
+                catalog.index[s.trackId]?.takeUnless {
+                    it.podcast || it.cueStart != null || it.uri.startsWith("nav:")
+                }
             track?.let { Skipped(it, s.times, s.last) }
         }
         .sortedByDescending { it.last }

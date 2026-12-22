@@ -6,14 +6,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import dev.echo.ui.icons.Headphones
-import dev.echo.ui.icons.Album
-import dev.echo.ui.icons.Close
-import dev.echo.ui.icons.Dashboard
-import dev.echo.ui.icons.DirectionsCar
-import dev.echo.ui.icons.Folder
-import dev.echo.ui.icons.GraphicEq
-import dev.echo.ui.icons.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,6 +16,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import dev.echo.data.local.*
+import dev.echo.ui.icons.Album
+import dev.echo.ui.icons.Close
+import dev.echo.ui.icons.Dashboard
+import dev.echo.ui.icons.DirectionsCar
+import dev.echo.ui.icons.Folder
+import dev.echo.ui.icons.GraphicEq
+import dev.echo.ui.icons.Headphones
+import dev.echo.ui.icons.KeyboardArrowRight
 import dev.echo.ui.icons.Lyrics
 import dev.echo.ui.icons.Palette
 import dev.echo.ui.icons.Podcasts
@@ -39,6 +39,13 @@ private data class Page(
 
 private val pages =
     listOf(
+        Page(
+            "Navidrome",
+            "Connect your music server",
+            Icons.Rounded.Cloud,
+            Color(0xff9ad4fe),
+            "server subsonic login streaming",
+        ),
         Page(
             "Appearance",
             "Themes, colors and motion",
@@ -172,8 +179,7 @@ fun SettingsIndex(query: String, update: (String) -> Unit, open: (String) -> Uni
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val color =
-                        if (Pref.current.themeName() == "Light") lerp(page.tint, Color.Black, .48f)
-                        else page.tint
+                        if (Ink.luminance() < .5f) lerp(page.tint, Color.Black, .48f) else page.tint
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).background(color.copy(.14f)),
                         contentAlignment = Alignment.Center,
@@ -189,7 +195,10 @@ fun SettingsIndex(query: String, update: (String) -> Unit, open: (String) -> Uni
             }
         }
     }
-    Label("Echo ${dev.echo.BuildConfig.VERSION_NAME}   ·   On this device", Modifier.padding(vertical = 20.dp))
+    Label(
+        "Echo ${dev.echo.BuildConfig.VERSION_NAME}   ·   On this device",
+        Modifier.padding(vertical = 20.dp),
+    )
 }
 
 @Composable
@@ -281,6 +290,7 @@ fun LyricPreferences() {
         vm.set(Keys.lyricAlign, it)
     }
     Spacer(Modifier.height(12.dp))
+    Toggle("Show translations", Keys.translations, true)
     Toggle("Dim inactive lines", Keys.dimLyrics, true)
     Toggle("Keep screen awake during lyrics", Keys.keepAwake)
     Text(

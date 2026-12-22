@@ -41,9 +41,11 @@ constructor(
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
     suspend fun storage(clear: String = "") =
         withContext(Dispatchers.IO) {
+            val serverArt = java.io.File(context.cacheDir, "server-art")
             val loader = context.imageLoader
             if (clear == "art") {
                 clearArtwork()
+                serverArt.listFiles()?.forEach { it.delete() }
                 loader.memoryCache?.clear()
                 loader.diskCache?.clear()
             }
@@ -52,7 +54,10 @@ constructor(
                 Waveform.clear()
             }
             val size =
-                artworkBytes() + (loader.memoryCache?.size ?: 0) + (loader.diskCache?.size ?: 0L)
+                artworkBytes() +
+                    (serverArt.listFiles()?.sumOf { it.length() } ?: 0L) +
+                    (loader.memoryCache?.size ?: 0) +
+                    (loader.diskCache?.size ?: 0L)
             val db =
                 listOf("echo.db", "echo.db-wal", "echo.db-shm").sumOf {
                     context.getDatabasePath(it).length()
@@ -83,12 +88,7 @@ constructor(
                 dao.entries(),
                 dao.progress(),
                 dao.lyrics(),
-            ) {
-                tracks,
-                lists,
-                entries,
-                progress,
-                lyrics ->
+            ) { tracks, lists, entries, progress, lyrics ->
                 val parents =
                     tracks
                         .asSequence()
@@ -96,12 +96,12 @@ constructor(
                         .map { it.id.substringBeforeLast("#cue:") }
                         .toHashSet()
                 Catalog(
-                    tracks.filterNot { it.id in parents },
+                    tracks.filterNot { it.remote || it.id in parents },
                     lists,
                     entries,
                     progress.associateBy { it.id },
                     lyrics.associateBy { it.id },
-                    originals = tracks.filter { it.id in parents },
+                    originals = tracks.filter { it.remote || it.id in parents },
                 )
             }
             .combine(
@@ -125,7 +125,7 @@ constructor(
     suspend fun refresh() = scanner.scan().also { analyzer.start() }
 
     /** Tracks as stored, without the display-only artist adjustments of the catalog. */
-    suspend fun stored() = dao.all()
+    suspend fun stored() = dao.all().filterNot { it.remote }
 
     /** Tracks skipped in their first seconds, most recent first (Skip Radar). */
     val skips = dao.earlySkips(dev.echo.playback.EARLY_SKIP_MS)

@@ -16,23 +16,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import dev.echo.ui.icons.List
-import dev.echo.ui.icons.Bedtime
-import dev.echo.ui.icons.Edit
-import dev.echo.ui.icons.Favorite
-import dev.echo.ui.icons.FavoriteBorder
-import dev.echo.ui.icons.KeyboardArrowDown
-import dev.echo.ui.icons.MoreVert
-import dev.echo.ui.icons.Pause
-import dev.echo.ui.icons.PlayArrow
-import dev.echo.ui.icons.Repeat
-import dev.echo.ui.icons.RepeatOne
-import dev.echo.ui.icons.Replay
-import dev.echo.ui.icons.Share
-import dev.echo.ui.icons.Shuffle
-import dev.echo.ui.icons.SkipNext
-import dev.echo.ui.icons.SkipPrevious
-import dev.echo.ui.icons.Update
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -49,6 +32,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.echo.data.local.*
 import dev.echo.domain.usecase.*
 import dev.echo.playback.*
+import dev.echo.ui.icons.Bedtime
+import dev.echo.ui.icons.Edit
+import dev.echo.ui.icons.Favorite
+import dev.echo.ui.icons.FavoriteBorder
+import dev.echo.ui.icons.KeyboardArrowDown
+import dev.echo.ui.icons.List
+import dev.echo.ui.icons.MoreVert
+import dev.echo.ui.icons.Pause
+import dev.echo.ui.icons.PlayArrow
+import dev.echo.ui.icons.Repeat
+import dev.echo.ui.icons.RepeatOne
+import dev.echo.ui.icons.Replay
+import dev.echo.ui.icons.Share
+import dev.echo.ui.icons.Shuffle
+import dev.echo.ui.icons.SkipNext
+import dev.echo.ui.icons.SkipPrevious
+import dev.echo.ui.icons.Update
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -669,7 +669,25 @@ fun List<Line>.active(time: Long): Int {
 fun LyricsScreen(t: Track) {
     val nav = Nav.current
     val vm = VM.current
+    var loading by remember(t.id) { mutableStateOf(false) }
+    var error by remember(t.id) { mutableStateOf<String?>(null) }
+    var retry by remember(t.id) { mutableIntStateOf(0) }
     val raw = lines(t)
+    LaunchedEffect(t.id, retry) {
+        if (t.remote && raw.isEmpty()) {
+            loading = true
+            error = null
+            try {
+                vm.server.fetchLyrics(t)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = dev.echo.data.remote.safeError(e)
+            } finally {
+                loading = false
+            }
+        }
+    }
     val lines = remember(raw) { focusLines(raw) }
     val offset = DB.current.lyrics[t.id]?.offset ?: 0
     val now = vm.audio.state.collectAsStateWithLifecycle()
@@ -680,7 +698,7 @@ fun LyricsScreen(t: Track) {
     val list = rememberLazyListState()
 
     val prefs = Pref.current
-    val font = prefs[Keys.lyricFont] ?: 30
+    val font = (prefs[Keys.lyricFont] ?: 30).coerceIn(20, 42)
     val center = prefs[Keys.lyricAlign] == "Center"
     val view = LocalView.current
     val awake = prefs[Keys.keepAwake] == true && playing
@@ -699,10 +717,28 @@ fun LyricsScreen(t: Track) {
     var card by remember { mutableStateOf<Pair<Track, String>?>(null) }
     val smooth = smoothPosition(now)
     BackHandler { if (selecting) selecting = false else nav.lyrics = false }
-    LaunchedEffect(active, t.id, selecting, following) {
+    val measured = LocalDensity.current
+    LaunchedEffect(active, t.id, selecting, following, font, center, prefs[Keys.translations]) {
         if (!selecting && following && active >= 0) {
-            if (prefs.motionEnabled()) list.animateScrollToItem(active)
-            else list.scrollToItem(active)
+            val guess = with(measured) { (font + 31).sp.roundToPx() }
+            val offsetPx =
+                (list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == active }?.size
+                    ?: guess) / 2
+            if (prefs.motionEnabled()) list.animateScrollToItem(active, offsetPx)
+            else list.scrollToItem(active, offsetPx)
+            // Center the measured block, including wrapped words and any translation.
+            val info = list.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.index == active }
+            if (row != null && following) {
+                val correction =
+                    row.offset + row.size / 2 -
+                        (info.viewportStartOffset + info.viewportEndOffset) / 2
+                if (kotlin.math.abs(correction) > 1) {
+                    if (prefs.motionEnabled())
+                        list.animateScrollBy(correction.toFloat(), tween(150))
+                    else list.scrollBy(correction.toFloat())
+                }
+            }
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -749,7 +785,14 @@ fun LyricsScreen(t: Track) {
                         Text("Follow")
                     }
                 if (lines.isEmpty()) {
-                    Empty("No lyrics for this track.")
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Empty(
+                        error ?: if (loading) "Looking for lyrics…" else "No lyrics for this track."
+                    )
+                    if (error != null)
+                        TextButton({ retry++ }, Modifier.align(Alignment.CenterHorizontally)) {
+                            Text("Retry")
+                        }
                     FilledTonalButton(
                         onClick = { editing = t },
                         modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -758,7 +801,7 @@ fun LyricsScreen(t: Track) {
                     }
                 }
                 BoxWithConstraints(Modifier.weight(1f)) {
-                    val margin = (maxHeight / 2 - (font + 25).dp / 2).coerceAtLeast(0.dp)
+                    val margin = if (lines.firstOrNull()?.time == null) 12.dp else maxHeight / 2
                     LazyColumn(
                         Modifier.fillMaxSize().fadingEdges(top = 38.dp, bottom = 44.dp),
                         state = list,
@@ -785,7 +828,7 @@ fun LyricsScreen(t: Track) {
                                     else if (focus || (!selecting && line.time == null)) Ink
                                     else
                                         Ink.copy(
-                                            if (prefs[Keys.dimLyrics] == false) .86f else .44f
+                                            if (prefs[Keys.dimLyrics] == false) .89f else .63f
                                         ),
                                     label = "Line",
                                 )
@@ -861,7 +904,7 @@ fun LyricsScreen(t: Track) {
                                 font,
                                 center,
                                 color,
-                                line.translation,
+                                line.translation.takeIf { prefs[Keys.translations] != false },
                             )
                         }
                     }
@@ -885,7 +928,7 @@ private fun LyricText(
     color: Color,
     translation: String?,
 ) {
-    val muted = Ink.copy(.67f)
+    val muted = Ink.copy(.76f)
     Text(
         buildAnnotatedString {
             append(text())
