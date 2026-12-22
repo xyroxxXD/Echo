@@ -22,16 +22,31 @@ private val tabs = listOf("Equalizer", "Effects", "Speed & pitch", "Output")
 @Composable
 fun AudioFx(initial: String) {
     var tab by rememberSaveable { mutableStateOf(initial.takeIf { it in tabs } ?: tabs[0]) }
-    Chips(tabs, tab) { tab = it }
-    Spacer(Modifier.height(10.dp))
-    when (tab) {
-        "Equalizer" -> EqualizerSheet()
-        "Effects" -> EffectsPanel()
-        "Output" ->
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
-                OutputPanel { tab = "Equalizer" }
+    Column(
+        Modifier.fillMaxWidth()
+            .fillMaxHeight(.92f)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                )
+            )
+            .padding(bottom = 12.dp)
+    ) {
+        Chips(tabs, tab, compact = true) { tab = it }
+        Spacer(Modifier.height(10.dp))
+        key(tab) {
+            Column(Modifier.fillMaxWidth().weight(1f).pageEntrance()) {
+                when (tab) {
+                    "Equalizer" -> EqualizerSheet()
+                    "Effects" -> EffectsPanel()
+                    "Output" ->
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
+                            OutputPanel { tab = "Equalizer" }
+                        }
+                    else -> SpeedPanel()
+                }
             }
-        else -> SpeedPanel()
+        }
     }
 }
 
@@ -52,11 +67,12 @@ fun FxSlider(
         Text(label, Modifier.weight(1f))
         Label(format(draft.roundToInt()), color = Accent)
     }
-    Slider(
+    CompactSlider(
         draft,
         { draft = it },
         valueRange = range.first.toFloat()..range.last.toFloat(),
         steps = steps,
+        label = label,
         onValueChangeFinished = { vm.set(key, draft.roundToInt()) },
     )
 }
@@ -139,11 +155,12 @@ private fun SpeedPanel() {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Label(if (t.podcast) "Speed · " + t.folder + " · saved for this show" else "Music speed")
         Title("${draft.roundToInt()/20f}×")
-        Slider(
+        CompactSlider(
             draft,
             { draft = it },
             valueRange = 10f..60f,
             steps = 49,
+            label = "Playback speed",
             onValueChangeFinished = { choose(draft.roundToInt()) },
         )
         Row {

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -122,11 +123,11 @@ fun Navigation(routes: Routes) {
         val left by
             animateDpAsState(
                 cell * titles.indexOf(defaultTabs[routes.tab]) + (cell - 68.dp) / 2,
-                spring(.78f, 380f),
+                if (Pref.current.motionEnabled()) spring(.78f, 380f) else snap(),
                 label = "Navigation pill",
             )
         Box(
-            Modifier.offset { IntOffset(left.roundToPx(), 0) }
+            Modifier.graphicsLayer { translationX = left.toPx() }
                 .size(68.dp, 34.dp)
                 .clip(CircleShape)
                 .background(Accent.copy(.19f))
@@ -136,7 +137,11 @@ fun Navigation(routes: Routes) {
                 val i = defaultTabs.indexOf(title)
                 val active = i == routes.tab
                 val color by
-                    animateColorAsState(if (active) Accent else Dim, tween(220), label = "Tab")
+                    animateColorAsState(
+                        if (active) Accent else Dim,
+                        if (Pref.current.motionEnabled()) tween(180) else snap(),
+                        label = "Tab",
+                    )
                 val source = remember { MutableInteractionSource() }
                 Column(
                     Modifier.weight(1f).pressMotion(source, .92f).clip(CircleShape).selectable(
@@ -172,3 +177,36 @@ fun Navigation(routes: Routes) {
         }
     }
 }
+
+// Enter one page at a time so switching tabs never keeps two active library collectors.
+@Composable
+fun Modifier.pageEntrance(): Modifier {
+    if (!Pref.current.motionEnabled()) return this
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { phase.animateTo(1f, tween(180, easing = FastOutSlowInEasing)) }
+    return graphicsLayer {
+        alpha = .5f + .5f * phase.value
+        translationY = 9.dp.toPx() * (1f - phase.value)
+    }
+}
+
+fun Modifier.edgeFade(state: LazyListState): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithCache {
+            val width = 17.dp.toPx()
+            val left = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, width)
+            val right =
+                Brush.horizontalGradient(
+                    listOf(Color.Black, Color.Transparent),
+                    size.width - width,
+                    size.width,
+                )
+            val rtl = layoutDirection == LayoutDirection.Rtl
+            onDrawWithContent {
+                drawContent()
+                if (if (rtl) state.canScrollForward else state.canScrollBackward)
+                    drawRect(left, blendMode = BlendMode.DstIn)
+                if (if (rtl) state.canScrollBackward else state.canScrollForward)
+                    drawRect(right, blendMode = BlendMode.DstIn)
+            }
+        }

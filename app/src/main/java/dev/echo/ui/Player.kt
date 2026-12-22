@@ -715,24 +715,35 @@ fun LyricsScreen(t: Track) {
     // The editor and card studio keep the track they opened with, even if the song changes.
     var editing by remember { mutableStateOf<Track?>(null) }
     var card by remember { mutableStateOf<Pair<Track, String>?>(null) }
-    val smooth = smoothPosition(now)
+    val smooth =
+        if (prefs.motionEnabled() && lines.getOrNull(active)?.words?.isNotEmpty() == true)
+            smoothPosition(now)
+        else null
     BackHandler { if (selecting) selecting = false else nav.lyrics = false }
     val measured = LocalDensity.current
     LaunchedEffect(active, t.id, selecting, following, font, center, prefs[Keys.translations]) {
         if (!selecting && following && active >= 0) {
             val guess = with(measured) { (font + 31).sp.roundToPx() }
+            // Leave room above long wrapped lines, even in a short landscape viewport.
+            val headroom =
+                (-list.layoutInfo.viewportStartOffset - with(measured) { 32.dp.roundToPx() })
+                    .coerceAtLeast(0)
             val offsetPx =
                 (list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == active }?.size
                     ?: guess) / 2
-            if (prefs.motionEnabled()) list.animateScrollToItem(active, offsetPx)
-            else list.scrollToItem(active, offsetPx)
+            if (prefs.motionEnabled()) list.animateScrollToItem(active, minOf(headroom, offsetPx))
+            else list.scrollToItem(active, minOf(headroom, offsetPx))
             // Center the measured block, including wrapped words and any translation.
             val info = list.layoutInfo
             val row = info.visibleItemsInfo.firstOrNull { it.index == active }
             if (row != null && following) {
                 val correction =
-                    row.offset + row.size / 2 -
-                        (info.viewportStartOffset + info.viewportEndOffset) / 2
+                    row.offset +
+                        minOf(
+                            row.size / 2,
+                            (-info.viewportStartOffset - with(measured) { 32.dp.roundToPx() })
+                                .coerceAtLeast(0),
+                        )
                 if (kotlin.math.abs(correction) > 1) {
                     if (prefs.motionEnabled())
                         list.animateScrollBy(correction.toFloat(), tween(150))
@@ -769,7 +780,10 @@ fun LyricsScreen(t: Track) {
                 }
                 if (!selecting && lines.firstOrNull()?.time != null)
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.align(Alignment.CenterHorizontally)
+                            .clip(CircleShape)
+                            .background(Ink.copy(.06f))
+                            .padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -801,24 +815,33 @@ fun LyricsScreen(t: Track) {
                     }
                 }
                 BoxWithConstraints(Modifier.weight(1f)) {
-                    val margin = if (lines.firstOrNull()?.time == null) 12.dp else maxHeight / 2
+                    val synced = lines.firstOrNull()?.time != null
+                    val margin = if (synced) minOf(maxHeight * .30f, 116.dp) else 12.dp
                     LazyColumn(
                         Modifier.fillMaxSize().fadingEdges(top = 38.dp, bottom = 44.dp),
                         state = list,
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = margin),
+                        contentPadding =
+                            PaddingValues(
+                                start = 24.dp,
+                                end = 24.dp,
+                                top = margin,
+                                bottom = if (synced) maxHeight - margin else 24.dp,
+                            ),
                     ) {
                         itemsIndexed(lines, key = { i, l -> i }) { i, line ->
                             if (line.gap) {
-                                if (i == active && !selecting)
+                                if (i == active && !selecting) {
                                     GapDots(lines.getOrNull(i + 1)?.time ?: 0, now, offset)
-                                else Spacer(Modifier.height(2.dp))
+                                } else {
+                                    Spacer(Modifier.height(2.dp))
+                                }
                                 return@itemsIndexed
                             }
                             val focus = if (selecting) i in chosen else i == active
                             val emphasis by
                                 animateFloatAsState(
                                     if (focus) 1f else 0f,
-                                    spring(.78f, 230f),
+                                    if (prefs.motionEnabled()) spring(.86f, 290f) else snap(),
                                     label = "Active lyric",
                                 )
                             val color by
@@ -830,6 +853,8 @@ fun LyricsScreen(t: Track) {
                                         Ink.copy(
                                             if (prefs[Keys.dimLyrics] == false) .89f else .63f
                                         ),
+                                    animationSpec =
+                                        if (prefs.motionEnabled()) tween(175) else snap(),
                                     label = "Line",
                                 )
                             // Karaoke: each word fills with the accent as it is sung. The text is
@@ -841,7 +866,12 @@ fun LyricsScreen(t: Track) {
                             LyricText(
                                 {
                                     if (karaoke) {
-                                        val fill = Lrc.fill(line.words, smooth.value - offset, end)
+                                        val fill =
+                                            Lrc.fill(
+                                                line.words,
+                                                (smooth?.value ?: now.value.position) - offset,
+                                                end,
+                                            )
                                         buildAnnotatedString {
                                             line.words.forEachIndexed { k, word ->
                                                 val fraction = fill[k].coerceIn(0f, 1f)

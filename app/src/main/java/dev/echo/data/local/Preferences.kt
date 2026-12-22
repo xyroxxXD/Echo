@@ -33,6 +33,7 @@ fun Preferences.motionEnabled() = this[Keys.reduceMotion] != true
 fun Preferences.homeVisible(section: String) = this[Keys.hiddenHome]?.contains(section) != true
 
 object Keys {
+    val serverGrid = booleanPreferencesKey("navidromeAlbumGrid")
     val translations = booleanPreferencesKey("lyricTranslations")
     val dynamic = booleanPreferencesKey("dynamicArtwork")
     val wifiOnly = booleanPreferencesKey("wifiOnly")

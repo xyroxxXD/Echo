@@ -54,8 +54,12 @@ val Raised
 val OnAccent
     @Composable get() = MaterialTheme.colorScheme.onPrimary
 val CardShape = RoundedCornerShape(16.dp)
+private val LocalAccent = compositionLocalOf { Color.Unspecified }
 val Accent
-    @Composable get() = MaterialTheme.colorScheme.primary
+    @Composable
+    get() =
+        LocalAccent.current.takeUnless { it == Color.Unspecified }
+            ?: MaterialTheme.colorScheme.primary
 
 @Stable
 class Routes {
@@ -66,6 +70,7 @@ class Routes {
     var sheet by mutableStateOf("")
     var menu by mutableStateOf<Shelf?>(null)
     var editor by mutableStateOf<Track?>(null)
+    var serverSong by mutableStateOf<Track?>(null)
     var save by mutableStateOf<List<Track>?>(null)
     var wrapped by mutableStateOf(false)
     var setupLibrary by mutableStateOf(false)
@@ -160,8 +165,30 @@ fun Names(
 }
 
 @Composable
-fun Chips(labels: List<String>, selected: String, onSelect: (String) -> Unit) {
+fun Chips(
+    labels: List<String>,
+    selected: String,
+    compact: Boolean = false,
+    onSelect: (String) -> Unit,
+) {
+    val row = rememberLazyListState()
+    val motion = Pref.current.motionEnabled()
+    LaunchedEffect(selected) {
+        val i = labels.indexOf(selected)
+        if (i < 0) return@LaunchedEffect
+        val layout = row.layoutInfo
+        val item = layout.visibleItemsInfo.firstOrNull { it.index == i }
+        if (
+            item == null ||
+                item.offset < 0 ||
+                item.offset + item.size > layout.viewportEndOffset - layout.afterContentPadding
+        ) {
+            if (motion) row.animateScrollToItem(i) else row.scrollToItem(i)
+        }
+    }
     LazyRow(
+        modifier = Modifier.fillMaxWidth().edgeFade(row),
+        state = row,
         contentPadding = PaddingValues(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -169,7 +196,11 @@ fun Chips(labels: List<String>, selected: String, onSelect: (String) -> Unit) {
             val active = name == selected
             val source = remember { MutableInteractionSource() }
             val color by
-                animateColorAsState(if (active) Accent else Raised, tween(200), label = "Filter")
+                animateColorAsState(
+                    if (active) Accent else Raised,
+                    if (motion) tween(150) else snap(),
+                    label = "Filter",
+                )
             Surface(
                 modifier = Modifier.pressMotion(source, .92f),
                 interactionSource = source,
@@ -181,8 +212,9 @@ fun Chips(labels: List<String>, selected: String, onSelect: (String) -> Unit) {
             ) {
                 Text(
                     name,
-                    Modifier.padding(horizontal = 17.dp, vertical = 10.dp),
-                    fontSize = 14.sp,
+                    Modifier.padding(horizontal = if (compact) 12.dp else 15.dp, vertical = 10.dp),
+                    maxLines = 1,
+                    fontSize = if (compact) 13.sp else 14.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -234,7 +266,7 @@ fun EchoApp(vm: MainViewModel) {
     val dynamic = prefs.dynamicArtwork()
     val light = theme == "Light"
     val view = LocalView.current
-    SideEffect {
+    LaunchedEffect(context, view, light) {
         (context as? android.app.Activity)?.window?.let {
             androidx.core.view.WindowCompat.getInsetsController(it, view).apply {
                 isAppearanceLightStatusBars = light
@@ -277,29 +309,7 @@ fun EchoApp(vm: MainViewModel) {
         val pair = readableTones(dark.toArgb(), tone.toArgb(), light, theme == "AMOLED", dynamic)
         colors = Color(pair.background) to Color(pair.accent)
     }
-    val interpolate = prefs.motionEnabled()
-    val frame by
-        animateColorAsState(
-            colors.first,
-            if (interpolate) tween(650) else snap(),
-            label = "Cover tint",
-        )
-    val animated by
-        animateColorAsState(
-            colors.second,
-            if (interpolate) tween(650) else snap(),
-            label = "Accent",
-        )
-    // During a light/dark switch, use the new surface until its animation can carry the text.
-    val tint = if (contrastOf(frame.toArgb(), if (light) 0 else -1) < 9.0) colors.first else frame
-    // Guard intermediate frames when moving between covers.
-    val accent =
-        if (
-            contrastOf(animated.toArgb(), tint.toArgb()) < 4.5 ||
-                contrastOf(animated.toArgb(), if (light) -1 else 0) < 4.5
-        )
-            Color(readableTones(tint.toArgb(), animated.toArgb(), light, false, false).accent)
-        else animated
+    val accent = colors.second
     val bg =
         when (theme) {
             "Light" -> Color(0xfffafaf7)
@@ -377,91 +387,133 @@ fun EchoApp(vm: MainViewModel) {
             VM provides vm,
             DB provides data,
             Pref provides prefs,
-            Tint provides tint,
             Active provides active,
             LocalPlaying provides playing,
         ) {
-            SharedTransitionLayout {
-                Box(Modifier.fillMaxSize().background(bg).imePadding()) {
-                    Scaffold(
-                        containerColor = bg,
-                        bottomBar = {
-                            Column(Modifier.navigationBarsPadding()) {
-                                if (active != null)
-                                    expansion.AnimatedVisibility(
-                                        { !it },
-                                        enter =
-                                            if (prefs.motionEnabled())
-                                                fadeIn(tween(SHEET_MS, easing = Late))
-                                            else EnterTransition.None,
-                                        exit =
-                                            if (prefs.motionEnabled())
-                                                fadeOut(tween(SHEET_MS, easing = Early))
-                                            else ExitTransition.None,
-                                    ) {
-                                        Mini(active, sheet, playerMotion(this))
-                                    }
-                                Navigation(routes)
-                            }
-                        },
-                    ) { padding ->
-                        Column(Modifier.padding(padding).fillMaxSize()) {
-                            val detail = routes.detail
-                            if (detail != null) Detail(detail)
-                            else
-                                key(routes.tab) {
-                                    when (routes.tab) {
-                                        0 -> Home()
-                                        1 -> Search()
-                                        else -> LibraryScreen()
+            ArtworkTransition(colors, motion, light) {
+                SharedTransitionLayout {
+                    Box(Modifier.fillMaxSize().background(bg).imePadding()) {
+                        Scaffold(
+                            containerColor = bg,
+                            bottomBar = {
+                                Column(Modifier.navigationBarsPadding()) {
+                                    if (active != null)
+                                        expansion.AnimatedVisibility(
+                                            { !it },
+                                            enter =
+                                                if (prefs.motionEnabled())
+                                                    fadeIn(tween(SHEET_MS, easing = Late))
+                                                else EnterTransition.None,
+                                            exit =
+                                                if (prefs.motionEnabled())
+                                                    fadeOut(tween(SHEET_MS, easing = Early))
+                                                else ExitTransition.None,
+                                        ) {
+                                            Mini(active, sheet, playerMotion(this))
+                                        }
+                                    Navigation(routes)
+                                }
+                            },
+                        ) { padding ->
+                            Column(Modifier.padding(padding).fillMaxSize()) {
+                                val detail = routes.detail
+                                key(routes.tab, detail?.key) {
+                                    Column(Modifier.fillMaxSize().pageEntrance()) {
+                                        if (detail != null) Detail(detail)
+                                        else
+                                            when (routes.tab) {
+                                                0 -> Home()
+                                                1 -> Search()
+                                                else -> LibraryScreen()
+                                            }
                                     }
                                 }
+                            }
                         }
+                        if (routes.wrapped) WrappedScreen()
+                        if (routes.settings) {
+                            SettingsScreen()
+                        }
+                        // Linear specs of one length, so the seek fraction is the visual progress
+                        // and the sheet's top edge stays under the finger.
+                        expansion.AnimatedVisibility(
+                            { it },
+                            enter =
+                                if (!prefs.motionEnabled()) EnterTransition.None
+                                else
+                                    fadeIn(tween(SHEET_MS, easing = Early)) +
+                                        slideInVertically(tween(SHEET_MS, easing = LinearEasing)) {
+                                            sheet.travel.toInt().takeIf { t -> t > 0 } ?: it
+                                        },
+                            exit =
+                                if (!prefs.motionEnabled()) ExitTransition.None
+                                else
+                                    fadeOut(tween(SHEET_MS, easing = Late)) +
+                                        slideOutVertically(tween(SHEET_MS, easing = LinearEasing)) {
+                                            sheet.travel.toInt().takeIf { t -> t > 0 } ?: it
+                                        },
+                        ) {
+                            if (active != null) FullPlayer(active, sheet, playerMotion(this))
+                        }
+                        AnimatedVisibility(
+                            routes.lyrics,
+                            enter =
+                                if (prefs.motionEnabled()) fadeIn() + slideInVertically { it / 7 }
+                                else EnterTransition.None,
+                            exit =
+                                if (prefs.motionEnabled()) fadeOut() + slideOutVertically { it / 7 }
+                                else ExitTransition.None,
+                        ) {
+                            if (active != null) LyricsScreen(active)
+                        }
+                        if (routes.drive) DriveMode()
+                        routes.editor?.let { TagScreen(it) }
+                        SnackbarHost(
+                            snack,
+                            Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                        )
+                        if (routes.sheet.isNotEmpty()) Sheets(routes.sheet)
+                        routes.serverSong?.let { song ->
+                            ServerPlaylistPicker(song) { routes.serverSong = null }
+                        }
+                        routes.save?.let { SaveDialog(it) }
                     }
-                    if (routes.wrapped) WrappedScreen()
-                    if (routes.settings) SettingsScreen()
-                    // Linear specs of one length, so the seek fraction is the visual progress
-                    // and the sheet's top edge stays under the finger.
-                    expansion.AnimatedVisibility(
-                        { it },
-                        enter =
-                            if (!prefs.motionEnabled()) EnterTransition.None
-                            else
-                                fadeIn(tween(SHEET_MS, easing = Early)) +
-                                    slideInVertically(tween(SHEET_MS, easing = LinearEasing)) {
-                                        sheet.travel.toInt().takeIf { t -> t > 0 } ?: it
-                                    },
-                        exit =
-                            if (!prefs.motionEnabled()) ExitTransition.None
-                            else
-                                fadeOut(tween(SHEET_MS, easing = Late)) +
-                                    slideOutVertically(tween(SHEET_MS, easing = LinearEasing)) {
-                                        sheet.travel.toInt().takeIf { t -> t > 0 } ?: it
-                                    },
-                    ) {
-                        if (active != null) FullPlayer(active, sheet, playerMotion(this))
-                    }
-                    AnimatedVisibility(
-                        routes.lyrics,
-                        enter =
-                            if (prefs.motionEnabled()) fadeIn() + slideInVertically { it / 7 }
-                            else EnterTransition.None,
-                        exit =
-                            if (prefs.motionEnabled()) fadeOut() + slideOutVertically { it / 7 }
-                            else ExitTransition.None,
-                    ) {
-                        if (active != null) LyricsScreen(active)
-                    }
-                    if (routes.drive) DriveMode()
-                    routes.editor?.let { TagScreen(it) }
-                    SnackbarHost(
-                        snack,
-                        Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
-                    )
-                    if (routes.sheet.isNotEmpty()) Sheets(routes.sheet)
-                    routes.save?.let { SaveDialog(it) }
                 }
             }
         }
     }
+}
+
+// MaterialTheme uses static locals. Keep its scheme stable between covers and deliver each
+// animation frame only to composables that actually read Accent or Tint.
+@Composable
+private fun ArtworkTransition(
+    colors: Pair<Color, Color>,
+    interpolate: Boolean,
+    light: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val frame by
+        animateColorAsState(
+            colors.first,
+            if (interpolate) tween(650) else snap(),
+            label = "Cover tint",
+        )
+    val animated by
+        animateColorAsState(
+            colors.second,
+            if (interpolate) tween(650) else snap(),
+            label = "Accent",
+        )
+    // During a light/dark switch, use the new surface until its animation can carry the text.
+    val tint = if (contrastOf(frame.toArgb(), if (light) 0 else -1) < 9.0) colors.first else frame
+    // Guard intermediate frames when moving between covers.
+    val accent =
+        if (
+            contrastOf(animated.toArgb(), tint.toArgb()) < 4.5 ||
+                contrastOf(animated.toArgb(), if (light) -1 else 0) < 4.5
+        )
+            Color(readableTones(tint.toArgb(), animated.toArgb(), light, false, false).accent)
+        else animated
+    CompositionLocalProvider(Tint provides tint, LocalAccent provides accent, content = content)
 }

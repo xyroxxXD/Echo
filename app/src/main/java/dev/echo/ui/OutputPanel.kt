@@ -104,10 +104,11 @@ fun GraphicPanel(levels: List<Int>) {
     val color = Accent
     val neutral = Ink.copy(.16f)
     val draft = remember(levels) { levels.map { it.toFloat() }.toMutableStateList() }
+    val path = remember { Path() }
     Canvas(Modifier.fillMaxWidth().height(80.dp)) {
         val h = size.height / 2
         val step = size.width / 9
-        val path = Path()
+        path.rewind()
         drawLine(neutral, Offset(0f, h), Offset(size.width, h), 1.dp.toPx())
         draft.forEachIndexed { i, g ->
             val y = h * (1 - g / 13)
@@ -122,7 +123,7 @@ fun GraphicPanel(levels: List<Int>) {
     frequencies.forEachIndexed { i, hz ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label(if (hz < 1000) "$hz" else (hz / 1000).toString() + "k", Modifier.width(38.dp))
-            Slider(
+            CompactSlider(
                 draft[i],
                 { draft[i] = it.roundToInt().toFloat() },
                 Modifier.weight(1f),
@@ -134,25 +135,8 @@ fun GraphicPanel(levels: List<Int>) {
                         it[Keys.preset] = "Custom"
                     }
                 },
-                track = { slider ->
-                    Canvas(Modifier.fillMaxWidth().height(8.dp)) {
-                        drawLine(
-                            neutral,
-                            Offset(0f, center.y),
-                            Offset(size.width, center.y),
-                            size.height,
-                            StrokeCap.Round,
-                        )
-                        if (slider.value != 0f)
-                            drawLine(
-                                color,
-                                center,
-                                Offset(center.x * (1 + slider.value / 12), center.y),
-                                size.height,
-                                StrokeCap.Round,
-                            )
-                    }
-                },
+                label = "$hz Hz",
+                bipolar = true,
             )
             Label(draft[i].toInt().toString() + " dB", Modifier.width(53.dp), color)
         }
@@ -205,21 +189,21 @@ fun ParametricPanel() {
     }
     Label("PK · peak     LS · low shelf     HS · high shelf")
     Label("Frequency   " + draft.hz.roundToInt() + " Hz")
-    Slider(
+    CompactSlider(
         ln(draft.hz).toFloat(),
         { draft = draft.copy(hz = exp(it.toDouble()).roundToInt().coerceIn(10, 24000).toDouble()) },
         valueRange = ln(10f)..ln(24000f),
         onValueChangeFinished = ::commit,
     )
     Label("Q   %.2f".format(draft.q))
-    Slider(
+    CompactSlider(
         ln(draft.q).toFloat(),
         { draft = draft.copy(q = exp(it.toDouble()).coerceIn(.05, 30.0)) },
         valueRange = ln(.05f)..ln(30f),
         onValueChangeFinished = ::commit,
     )
     Label("Gain   %.1f dB".format(draft.gain))
-    Slider(
+    CompactSlider(
         draft.gain.toFloat(),
         { draft = draft.copy(gain = round(it * 10) / 10.0) },
         valueRange = -30f..30f,

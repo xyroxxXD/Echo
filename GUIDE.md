@@ -13,9 +13,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The debug build uses Android's development signing key. Keep a separate private signing key for distribution. Review the decoder license below before redistributing binaries.
 
-## Updating to 1.7
+## Updating to 1.8
 
-Back up from **Settings → Drive mode & backup → Back up** before updating. Install the [1.7 APK](https://github.com/xyroxxXD/Echo/raw/refs/heads/main/Echo-debug.apk) over the existing app. Echo 1.7 migrates Room schema 5 to 6, adding download and collection tables. The migration keeps the existing tables for playlists, history and lyric offsets.
+Back up from **Settings → Drive mode & backup → Back up** before updating. Install the [1.8 APK](https://github.com/xyroxxXD/Echo/raw/refs/heads/main/Echo-debug.apk) over the existing app. Echo 1.8 uses the same package and Room schema as 1.7. No database migration is needed for this update.
 
 Android checks that both APKs use the same signing certificate. A GitHub Actions build may have a different debug key. If Android rejects the update, keep your installed copy and its data.
 
@@ -27,11 +27,13 @@ Version 1.4 moves the database from schema 2 to 4 with Room auto-migrations. It 
 
 Echo 1.5 upgrades schema 4 to 5 in place. The migration adds queue storage and a nullable CUE start time. Echo reads the old playback queue as Main. The package remains `dev.echo`. The SHA-256 fingerprint of the root APK signing certificate is `2d816bb442023749cff210b31ca28fac9b548508dcfa588bccdbc51b3919fb2b`.
 
+Echo 1.7 migrates Room schema 5 to 6, adding download and collection tables.
+
 ## Navidrome and downloads
 
 1. Open **Settings → Navidrome**. Use the final HTTPS address of the server including any installation prefix. Leave off the REST endpoint, query strings and credentials. Echo rejects HTTP, redirects and certificates Android does not trust.
 2. Enter your username and password. **Connect** checks the Subsonic API before storing credentials. If login fails, verify the address, server account permissions and reverse proxy. Use **Browse server** or **Library → Navidrome**.
-3. Browse albums, artists, songs and playlists or search the server. Tap a song to play, use the plus button to queue, or choose **Load more** for additional results. Streaming requests the original audio, so data use depends on the file.
+3. Browse albums, artists, songs and playlists or search the server. Tap a song to play or open its menu to add it to the queue. Use the grid button on Albums to switch layouts. Scroll near the end of Albums, Songs or search results to fetch another page. If a request fails, use **Retry**. Streaming requests the original audio, so data use depends on the file.
 4. Save a single song with the download icon. Inside an album or playlist use **Download** to save the collection in order. Saving the same song twice uses one audio file. A saved collection reflects the list when you downloaded it. Download again after changing the playlist on your server.
 5. In **Library → Downloads**, tap **Play offline** for completed songs. Open a collection to play its saved tracks. Echo tries saved audio before streaming. A download stays in app storage until removed or app data is cleared. Android can evict cached artwork separately.
 6. **Settings → Cache & storage → Unmetered downloads only** applies to new requests. Android can pause work when storage is low or when network conditions change. A retry restarts the file. Check free space and server permissions if a transfer fails. Echo checks audio with Android’s media extractor, so a format that streams through the fallback decoder may fail download validation.
@@ -40,6 +42,14 @@ Echo 1.5 upgrades schema 4 to 5 in place. The migration adds queue storage and a
 **Privacy on shared devices.** Echo stores one account in an encrypted file protected by Android Keystore. **Sign out** removes that login. Downloaded music, artwork, lyric text, track metadata and playback history can remain in app storage. Clear downloads and the artwork cache separately. Echo’s backup excludes credentials and audio files. Treat exported library files as private because they can include listening history and track references.
 
 **Lyrics.** Open Lyrics while listening to a server track. Echo tries structured lyrics, then plain text by artist and title when available. It caches returned text, and also tries to fetch it after downloading audio. Edits and timing offsets for Navidrome tracks stay in Echo. Only local tracks support writing tags and sidecars.
+
+### Editing Navidrome playlists
+
+- In **Library → Navidrome → Playlists**, tap **New playlist**. Open a playlist to rename or delete it. Confirming deletion removes it from the server for everyone who uses it. The audio files remain.
+- From a server song’s menu or its Now Playing options, choose **Add to Navidrome playlist**. Pick a playlist or create one with the song. If the track is already there, choose a specific occurrence to move or remove, or add another copy.
+- In a playlist, open the song menu and choose **Move to position**. Enter the desired track number, starting at 1. **Remove from playlist** affects just that occurrence.
+- Editing requires a connection and server permission. Echo disables editing for playlists marked read-only and for incomplete track lists. If another client changed the order, review the refreshed list before trying again. After a connection failure, check the server before repeating an edit.
+- Downloaded playlists are snapshots. Download again after editing to save the new order. Local playlists are managed separately.
 
 ## Player controls
 
@@ -163,9 +173,10 @@ Run `scripts/verify-tags.sh` with FFmpeg and FFprobe installed for generated aud
 
 Before a release, check the following on target devices.
 
-- Update from 1.6 with playlists, history and offsets present. Sign in to Navidrome over HTTPS, reboot, verify the saved login, seek in a stream, fetch lyrics and sign out.
+- Update from 1.7 with playlists, history and offsets present. Sign in to Navidrome over HTTPS, reboot, verify the saved login, seek in a stream, fetch lyrics and sign out.
 - Save an album and a playlist with repeated tracks, interrupt the network, retry, switch to airplane mode and restart Echo. Verify playback and removal on the device, then confirm the server originals remain intact.
-
+- Compare album, artist and playlist images with the server. Scroll past the first 100 albums in both layouts. Edit a temporary playlist, including repeated songs, then check the new order from a second client.
+- Check the 16 kHz slider and lyric timestamps with gesture and three-button navigation. Profile frame times during a cover change and while dragging the mini-player.
 - Deny and grant library permission, connect removable storage, select nested folder rules, change a sidecar, edit a backed-up track and validate it with a second player.
 - Listen across adjacent album tracks and unrelated tracks, change audio routes during overlap, try EQ with the device's supported effects, and check media volume and sleep fade behavior.
 - Pause an episode and restart the app. Check the saved time, speed, completion, queue order and lock-screen controls.

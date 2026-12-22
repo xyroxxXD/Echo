@@ -22,8 +22,8 @@ import kotlinx.coroutines.*
 const val SHEET_MS = 400
 
 /**
- * Fades run over the part of the drag nearest the mini player: [Early] finishes in the first
- * 40 % of a transition and [Late] starts in its last 40 %, so opening and closing mirror.
+ * Fades run over the part of the drag nearest the mini player: [Early] finishes in the first 40 %
+ * of a transition and [Late] starts in its last 40 %, so opening and closing mirror.
  */
 val Early = Easing { (it / .4f).coerceAtMost(1f) }
 val Late = Easing { ((it - .6f) / .4f).coerceAtLeast(0f) }
@@ -38,9 +38,9 @@ object SheetPhysics {
         if (travel <= 0f) progress else (progress - dy / travel).coerceIn(0f, 1f)
 
     /**
-     * Whether a released sheet comes to rest open. A fling faster than [fling] px/s wins
-     * (negative [velocity] is upward); otherwise the sheet must have moved past [THRESHOLD] from
-     * where the drag started ([fromOpen]).
+     * Whether a released sheet comes to rest open. A fling faster than [fling] px/s wins (negative
+     * [velocity] is upward); otherwise the sheet must have moved past [THRESHOLD] from where the
+     * drag started ([fromOpen]).
      */
     fun settle(fromOpen: Boolean, progress: Float, velocity: Float, fling: Float): Boolean =
         when {
@@ -60,13 +60,15 @@ object SheetPhysics {
 }
 
 /**
- * The Now Playing expansion: one progress value, 0 for the mini player and 1 for the full
- * player, driven by the finger and settled by a spring. The player transition seeks to it, so
- * the cover, title and controls morph by the same amount. [goal] mirrors [Routes.player].
+ * The Now Playing expansion: one progress value, 0 for the mini player and 1 for the full player,
+ * driven by the finger and settled by a spring. The player transition seeks to it, so the cover,
+ * title and controls morph by the same amount. [goal] mirrors [Routes.player].
  */
 @Stable
 class PlayerSheet(private val scope: CoroutineScope) {
-    val progress = Animatable(0f).apply { updateBounds(0f, 1f) }
+    private val fraction = mutableFloatStateOf(0f)
+    val progress: State<Float>
+        get() = fraction
 
     /** False while dragging or settling; the transition commits to [goal] once this is true. */
     var resting by mutableStateOf(true)
@@ -103,8 +105,8 @@ class PlayerSheet(private val scope: CoroutineScope) {
     fun dragBy(dy: Float) {
         if (!dragging) return
         position = SheetPhysics.drag(position, dy, travel.takeIf { it > 0f } ?: 1600f)
-        val next = position
-        if (animated) scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.snapTo(next) }
+        // Pointer moves can arrive faster than vsync. Share one snapshot value per frame.
+        if (animated) fraction.floatValue = position
     }
 
     /** Ends a drag with the finger's vertical [velocity] in px/s and [fling] as the threshold. */
@@ -122,14 +124,17 @@ class PlayerSheet(private val scope: CoroutineScope) {
         job?.cancel()
         val target = if (open) 1f else 0f
         if (!animated) {
+            fraction.floatValue = target
             resting = true
-            job = scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.snapTo(target) }
             return
         }
         resting = false
         job =
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                progress.animateTo(target, spring(.86f, 360f), velocity)
+                animate(fraction.floatValue, target, velocity, spring(.86f, 360f)) { value, _ ->
+                    fraction.floatValue = value.coerceIn(0f, 1f)
+                }
+                fraction.floatValue = target
                 resting = true
             }
     }
@@ -143,8 +148,8 @@ fun Modifier.sheetAnchor(sheet: PlayerSheet): Modifier = onGloballyPositioned {
 
 /**
  * The mini player's drag: after the touch slop it locks to one axis. Vertical moves the sheet,
- * horizontal skips tracks (unless swipe-to-skip is off). Taps fall through to the clickable
- * placed before this modifier.
+ * horizontal skips tracks (unless swipe-to-skip is off). Taps fall through to the clickable placed
+ * before this modifier.
  */
 @Composable
 fun Modifier.miniGestures(audio: Listen, sheet: PlayerSheet): Modifier {

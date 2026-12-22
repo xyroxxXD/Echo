@@ -8,18 +8,14 @@ import java.util.concurrent.TimeUnit
 import javax.inject.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.*
 import org.json.*
 
 data class ServerAccount(val label: String, val scope: String)
 
-data class Page(val kind: String, val title: String = kind, val id: String = "")
-
-data class Listing(
-    val pages: List<Page> = emptyList(),
-    val songs: List<Track> = emptyList(),
-    val more: Boolean = false,
-)
+internal const val PAGE_SIZE = 100
 
 internal fun parseEnvelope(bytes: ByteArray): JSONObject {
     val root = JSONObject(String(bytes, Charsets.UTF_8)).getJSONObject("subsonic-response")
@@ -71,21 +67,18 @@ internal fun JSONObject.asLyrics(): String? {
 
 internal fun JSONObject.song(scope: String): Track {
     val ref = remoteId(scope, getString("id"))
-    val artist = optString("artist").ifBlank { "Unknown artist" }
-    val album = optString("album").ifBlank { "Unknown album" }
-    val cover =
-        optString("coverArt")
-            .takeIf { it.isNotBlank() && it != "null" }
-            ?.let { remoteId(scope, it) }
+    val artist = tag("artist").ifBlank { "Unknown artist" }
+    val album = tag("album").ifBlank { "Unknown album" }
+    val cover = coverRef(scope)
     return Track(
         ref,
         ref,
         ref,
         "Navidrome",
-        optString("title").ifBlank { "Untitled" },
+        tag("title").ifBlank { "Untitled" },
         artist,
         album,
-        optString("albumArtist").ifBlank { artist },
+        tag("albumArtist").ifBlank { artist },
         remoteId(scope, optString("albumId").ifBlank { getString("id") }),
         optInt("track"),
         optInt("discNumber"),
@@ -217,47 +210,71 @@ internal constructor(
     internal val artDir
         get() = File(context.cacheDir, "server-art")
 
-    internal fun artwork(ref: String): ByteArray? {
-        val file = File(artDir, fingerprint(ref))
-        if (file.isFile) return file.inputStream().use { it.limited(5 * 1024 * 1024) }
-        val bytes =
-            media(ref, "getCoverArt").use {
-                requireNotNull(it.body).byteStream().limited(5 * 1024 * 1024)
+    // Bound duplicate fetches from the list, album grid, palette and download worker.
+    private val artLocks = Array(24) { Any() }
+    private val trimLock = Any()
+
+    internal fun artwork(ref: String, revision: String = ""): ByteArray? {
+        val key = fingerprint(ref + revision)
+        return synchronized(artLocks[(key.hashCode() and Int.MAX_VALUE) % artLocks.size]) {
+            val file = File(artDir, key)
+            val previous =
+                if (file.isFile)
+                    runCatching { file.inputStream().use { it.limited(5 * 1024 * 1024) } }
+                        .getOrNull()
+                else null
+            if (
+                previous != null &&
+                    (revision.isEmpty() ||
+                        System.currentTimeMillis() - file.lastModified() < 86400000L)
+            )
+                return@synchronized previous
+            val bytes =
+                try {
+                    media(ref, "getCoverArt").use {
+                        requireNotNull(it.body).byteStream().limited(5 * 1024 * 1024)
+                    }
+                } catch (e: IOException) {
+                    return@synchronized previous
+                }
+            if (bytes.isEmpty()) return@synchronized previous
+            val image = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, image)
+            if (image.outWidth <= 0 || image.outHeight <= 0) return@synchronized previous
+            runCatching {
+                artDir.mkdirs()
+                val temp = File.createTempFile("art", ".tmp", artDir)
+                try {
+                    temp.writeBytes(bytes)
+                    temp.renameTo(file)
+                } finally {
+                    temp.delete()
+                }
+                synchronized(trimLock) {
+                    val files = artDir.listFiles()?.filter { it.name.length == 64 }.orEmpty()
+                    var total = files.sumOf { it.length() }
+                    if (files.size > 320 || total > 96L * 1024 * 1024) {
+                        for ((index, old) in files.sortedBy { it.lastModified() }.withIndex()) {
+                            if (files.size - index <= 288 && total <= 80L * 1024 * 1024) break
+                            val length = old.length()
+                            if (old.delete()) total -= length
+                        }
+                    }
+                }
             }
-        runCatching {
-            artDir.mkdirs()
-            val temp = File.createTempFile("art", ".tmp", artDir)
-            try {
-                temp.writeBytes(bytes)
-                if ((artDir.listFiles()?.size ?: 0) > 240)
-                    artDir
-                        .listFiles()
-                        ?.filter { it.name.length == 64 }
-                        ?.sortedBy { it.lastModified() }
-                        ?.take(32)
-                        ?.forEach { it.delete() }
-                temp.renameTo(file)
-            } finally {
-                temp.delete()
-            }
+            bytes
         }
-        return bytes
     }
 
     suspend fun load(page: Page, offset: Int): Listing =
         withContext(Dispatchers.IO) {
             val s = required()
-            val size = 100
+            val size = PAGE_SIZE
             fun fetch(method: String, vararg options: Pair<String, String>) =
                 json(s, method, options.toMap())
-            fun pages(kind: String, rows: List<JSONObject>) =
-                rows.map {
-                    Page(
-                        kind,
-                        it.optString("name").ifBlank { it.optString("title") },
-                        it.getString("id"),
-                    )
-                }
+            if (page.scope.isNotEmpty() && page.scope != s.scope)
+                throw ServerFailure("Account changed.")
+            fun pages(kind: String, rows: List<JSONObject>) = rows.map { it.page(kind, s.scope) }
             fun songs(rows: List<JSONObject>) =
                 rows.filterNot { it.optBoolean("isVideo") }.map { it.song(s.scope) }
             val data =
@@ -305,18 +322,16 @@ internal constructor(
                         Listing(
                             pages(
                                 "Playlist",
-                                fetch("getPlaylists").getJSONObject("playlists").rows("playlist"),
+                                fetch("getPlaylists")
+                                    .optJSONObject("playlists")
+                                    ?.rows("playlist")
+                                    .orEmpty(),
                             )
                         )
                     "Playlist" ->
-                        Listing(
-                            songs =
-                                songs(
-                                    fetch("getPlaylist", "id" to page.id)
-                                        .getJSONObject("playlist")
-                                        .rows("entry")
-                                )
-                        )
+                        fetch("getPlaylist", "id" to page.id)
+                            .getJSONObject("playlist")
+                            .playlistContents(s.scope)
                     "Search",
                     "Songs" -> {
                         val count = if (page.kind == "Search") "$size" else "0"
@@ -356,6 +371,72 @@ internal constructor(
             ensureActive()
             if (s !== login) throw ServerFailure("Account changed.")
             data
+        }
+
+    private val playlistLock = Mutex()
+    private val changes = MutableStateFlow(0)
+    val playlistChanges = changes.asStateFlow()
+    // Never transparently replay a non-idempotent append after a connection failure.
+    private val writer = http.newBuilder().retryOnConnectionFailure(false).build()
+
+    suspend fun editPlaylist(
+        edit: PlaylistEdit,
+        target: Page? = null,
+        expected: List<Track> = emptyList(),
+    ): Page? =
+        withContext(Dispatchers.IO) {
+            playlistLock.withLock {
+                val s = required()
+                val mutation = edit.request(s.scope, target, expected)
+                if (target != null && edit !is PlaylistEdit.Add) {
+                    val latest = load(target, 0)
+                    val current = latest.playlist
+                    if (
+                        current == null ||
+                            current.id != target.id ||
+                            current.readOnly ||
+                            current.title != target.title ||
+                            current.revision != target.revision ||
+                            latest.songs.map { it.id } != expected.map { it.id }
+                    ) {
+                        changes.value++
+                        throw ServerFailure(
+                            "Playlist changed on the server. Review the refreshed playlist before editing."
+                        )
+                    }
+                }
+                ensureActive()
+                if (s !== login) throw ServerFailure("Account changed.")
+                val body =
+                    FormBody.Builder()
+                        .apply { mutation.form.forEach { (key, value) -> add(key, value) } }
+                        .build()
+                val request =
+                    s.request(mutation.endpoint, emptyMap()).newBuilder().post(body).build()
+                val reply =
+                    try {
+                        writer.newCall(request).execute().checked().use {
+                            parseEnvelope(
+                                requireNotNull(it.body).byteStream().limited(12 * 1024 * 1024)
+                            )
+                        }
+                    } catch (e: ServerFailure) {
+                        throw e
+                    } catch (e: Exception) {
+                        changes.value++
+                        throw ServerFailure(
+                            "Could not confirm the change. Check the server playlist before retrying."
+                        )
+                    }
+                changes.value++
+                if (s !== login) throw ServerFailure("Account changed.")
+                when (edit) {
+                    is PlaylistEdit.Create ->
+                        reply.optJSONObject("playlist")?.page("Playlist", s.scope)
+                    is PlaylistEdit.Rename -> target?.copy(title = edit.name.trim())
+                    else -> null
+                }
+            }
         }
 
     suspend fun fetchLyrics(track: Track): Boolean =

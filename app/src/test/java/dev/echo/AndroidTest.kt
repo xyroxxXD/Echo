@@ -6,14 +6,20 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
 import androidx.media3.session.MediaSessionService
 import androidx.room.Room
 import coil.imageLoader
+import dev.echo.ServerFixture.withServer
+import dev.echo.ServerFixture.ok
 import dev.echo.data.local.*
 import dev.echo.playback.PlaybackService
 import dev.echo.playback.item
+import dev.echo.viewmodel.MainViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.rules.ExternalResource
@@ -24,6 +30,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w412dp-h892dp-mdpi")
@@ -342,7 +349,7 @@ class AndroidTest {
                 compose.onAllNodesWithContentDescription("Back").onLast().performClick()
                 compose.onAllNodesWithContentDescription("Back").onLast().performClick()
                 compose.onNodeWithContentDescription("Audio FX").assertIsDisplayed().performClick()
-                compose.onNodeWithText("16k").performScrollTo().assertExists()
+                compose.onNodeWithText("16k").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText("Effects").performClick()
                 compose.onNodeWithText("Slowed + Reverb").assertExists()
                 compose.onNodeWithText("Speed & pitch").performClick()
@@ -430,6 +437,96 @@ class AndroidTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun browseServerAndEditPlaylist() {
+        val songs = mutableListOf("First", "Second")
+        val playlist = JSONObject().put("id", "p").put("name", "Trip").put("songCount", 2)
+        fun waitFor(matcher: SemanticsMatcher) {
+            try {
+                compose.waitUntil(10000) {
+                    compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+                }
+            } catch (e: ComposeTimeoutException) {
+                throw AssertionError("Missing ${matcher.description}\n" + compose.onRoot().printToString(), e)
+            }
+        }
+        withServer({ req ->
+            val json = JSONObject()
+            when (val api = req.url.pathSegments.last().substringBefore(".")) {
+                "getAlbumList2" -> {
+                    val offset = req.url.queryParameter("offset")!!.toInt()
+                    val rows = JSONArray()
+                    repeat(if (offset == 0) 100 else 1) {
+                        rows.put(
+                            JSONObject()
+                                .put("id", (it + offset).toString())
+                                .put("name", "Record ${it+offset}")
+                                .put("artist", "Echo")
+                                .put("year", 2026)
+                        )
+                    }
+                    json.put("albumList2", JSONObject().put("album", rows))
+                }
+                "getPlaylists" ->
+                    json.put("playlists", JSONObject().put("playlist", JSONArray().put(playlist)))
+                "getPlaylist" ->
+                    json.put(
+                        "playlist",
+                        playlist.put(
+                            "entry",
+                            JSONArray(songs.map { JSONObject().put("id", it).put("title", it) }),
+                        ),
+                    )
+                "updatePlaylist" -> {
+                    val form = req.body as okhttp3.FormBody
+                    assertEquals("songIndexToRemove", form.name(1))
+                    songs.removeAt(form.value(1).toInt())
+                    playlist.put("songCount", songs.size)
+                }
+                else -> error("Unexpected API method $api")
+            }
+            ok(json)
+        }) { server ->
+            runBlocking {
+                playback.repository.set(Keys.serverGrid, false)
+                server.restore()
+            }
+            // Swap only the activity's server client. Every request is intercepted in memory.
+            compose.runOnIdle {
+                val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
+                ReflectionHelpers.setField(model, "server", server)
+                assertSame(server, model.server)
+            }
+            compose.onNodeWithText("Library").performClick()
+            compose.onNodeWithText("Navidrome").performClick()
+            waitFor(hasText("Record 0"))
+            compose.onAllNodesWithText("Echo · 2026").onFirst().assertIsDisplayed()
+            compose.onNodeWithContentDescription("Show album grid").performClick()
+            waitFor(hasContentDescription("Show album list"))
+            compose
+                .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Record 0")))
+                .performScrollToIndex(99)
+            waitFor(hasText("Record 99"))
+            compose.waitUntil(10000) {
+                compose
+                    .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Record 99")))
+                    .performScrollToIndex(100)
+                compose.onAllNodesWithText("Record 100").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Playlists").performScrollTo().performClick()
+            waitFor(hasText("Trip"))
+            compose.onNodeWithText("Trip").performClick()
+            waitFor(hasContentDescription("Options for First"))
+            compose.onNodeWithContentDescription("Options for First").performClick()
+            compose.onNodeWithText("Remove from playlist").performClick()
+            compose.onNodeWithText("Remove").performClick()
+            waitFor(hasText("Play · 1"))
+            compose.onNodeWithText("First").assertDoesNotExist()
+            compose.onNodeWithText("Second").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun serverAndDownloadsAreOptional() {
         compose.onNodeWithText("Library").performClick()
         compose.onNodeWithText("Navidrome").performClick()
@@ -478,6 +575,8 @@ class AndroidTest {
         val b = song.copy(id = "b", title = "B")
         val c = song.copy(id = "c", title = "C")
         runBlocking {
+            playback.repository.set(Keys.theme, "Dark")
+            playback.repository.set(Keys.dynamic, true)
             playback.repository.set(Keys.automatic, false)
             playback.repository.set(Keys.reduceMotion, true)
             playback.db.synchronize(
@@ -513,6 +612,7 @@ class AndroidTest {
             playback.bridge.state.value.position == 5000L
         }
         compose.onNodeWithText("Luz temprana", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Seek lyrics").assertIsDisplayed()
         capture(".lyrics.png")
         compose.runOnIdle {
             playback.player.seekTo(1245L)

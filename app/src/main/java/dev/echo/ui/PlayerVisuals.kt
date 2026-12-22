@@ -129,14 +129,16 @@ fun TimelineSlider(
     moved: (Boolean) -> Unit = {},
 ) {
     val limit = duration.coerceAtLeast(1)
+    val currentHold by rememberUpdatedState(hold)
+    val currentMoved by rememberUpdatedState(moved)
     Box(
-        Modifier.fillMaxWidth().pointerInput(hold, limit) {
+        Modifier.fillMaxWidth().pointerInput(limit) {
             awaitEachGesture {
                 val down =
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 // Runs before the slider sees the event, so the caller knows tap from drag on
                 // release.
-                moved(false)
+                currentMoved(false)
                 val released =
                     withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         while (true) {
@@ -147,12 +149,12 @@ fun TimelineSlider(
                                 (change.position - down.position).getDistance() >
                                     viewConfiguration.touchSlop
                             ) {
-                                moved(true)
+                                currentMoved(true)
                                 break
                             }
                         }
                     }
-                val onHold = hold
+                val onHold = currentHold
                 if (released == null && onHold != null) {
                     val inset = 2.5.dp.toPx()
                     val fraction =

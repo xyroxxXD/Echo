@@ -141,46 +141,48 @@ fun PlayerDock() {
 @Composable
 fun LyricTransport(t: Track, state: State<Now>) {
     val audio = VM.current.audio
-    val now = state.value
-    var drag by remember(t.id) { mutableStateOf<Float?>(null) }
-    val duration = now.duration.coerceAtLeast(1)
-    val pos = drag ?: now.position.toFloat().coerceIn(0f, duration.toFloat())
+    val playing by state.select { it.playing }
     Column(
         Modifier.fillMaxWidth()
             .background(Ink.copy(.055f))
-            .padding(horizontal = 18.dp, vertical = 8.dp)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+            .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Art(t, Modifier.size(46.dp))
             Names(t.title, t.artist, Modifier.weight(1f).padding(horizontal = 12.dp))
             Btn(
-                if (now.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 "Play or pause",
                 Accent,
             ) {
                 audio.toggle()
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(clock(pos.toLong()))
-            Slider(
-                pos,
-                { drag = it },
-                Modifier.weight(1f).padding(horizontal = 10.dp),
-                valueRange = 0f..duration.toFloat(),
-                colors =
-                    SliderDefaults.colors(
-                        thumbColor = Accent,
-                        activeTrackColor = Accent,
-                        inactiveTrackColor = Ink.copy(.17f),
-                    ),
-                onValueChangeFinished = {
-                    drag?.let { audio.seek(it.toLong()) }
-                    drag = null
-                },
-            )
-            Label("−" + clock(duration - pos.toLong()))
-        }
+        key(t.id) { LyricSeek(state) }
+    }
+}
+
+@Composable
+private fun LyricSeek(state: State<Now>) {
+    val audio = VM.current.audio
+    val duration by state.select { it.duration.coerceAtLeast(1) }
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val pos = drag ?: state.value.position.toFloat().coerceIn(0f, duration.toFloat())
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Label(clock(pos.toLong()))
+        CompactSlider(
+            pos,
+            { drag = it },
+            Modifier.weight(1f).padding(horizontal = 10.dp),
+            valueRange = 0f..duration.toFloat(),
+            label = "Seek lyrics",
+            onValueChangeFinished = {
+                drag?.let { audio.seek(it.toLong()) }
+                drag = null
+            },
+        )
+        Label("−" + clock(duration - pos.toLong()))
     }
 }
 

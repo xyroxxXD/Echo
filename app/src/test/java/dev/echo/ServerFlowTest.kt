@@ -64,7 +64,8 @@ class ServerFlowTest {
                                 ""","artist":{"album":[{"id":"a","name":"Collection"}]}"""
                             "getPlaylists" ->
                                 ""","playlists":{"playlist":[{"name":"Seven","id":"p"}]}"""
-                            "getPlaylist" -> ""","playlist":{"entry":[$song,$song]}"""
+                            "getPlaylist" ->
+                                ""","playlist":{"name":"Seven","id":"p","entry":[$song,$song]}"""
                             "search3" -> ""","searchResult3":{"song":[$song]}"""
                             "download",
                             "stream" -> null

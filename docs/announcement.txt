@@ -1,4 +1,4 @@
-Echo 1.7 brings your Navidrome library to Android. Stream a playlist at home, save it before the train ride and open Downloads when the signal drops. Follow synced lyrics, match the player to your album cover or keep your favorite accent.
+Echo 1.8 lets you edit Navidrome playlists right from Now Playing. Browse albums by cover, move a song to the top of your playlist and save the mix for your next trip. Lyrics and Audio FX have more room for touch controls.
 
 Local files still play without an account. Optional Navidrome connections require HTTPS.
 

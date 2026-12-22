@@ -44,7 +44,10 @@ private fun Artwork.load(context: Context, size: Int): Bitmap? {
         val ref = fallback ?: return null
         return runCatching {
                 val data =
-                    (context.applicationContext as dev.echo.Echo).server.artwork(ref) ?: return null
+                    (context.applicationContext as dev.echo.Echo)
+                        .server
+                        .artwork(ref, stamp.takeIf { it.startsWith("page/") }.orEmpty())
+                        ?: return null
                 decode(size) { BitmapFactory.decodeByteArray(data, 0, data.size, it) }
             }
             .getOrNull()

@@ -173,10 +173,19 @@ fun Sheets(name: String) {
                         }
                         val track = s.cover
                         if (s.single && track != null) {
-                            Action("Often played together", Icons.Rounded.Radio) {
-                                vm.coListening(track)
-                                close()
-                            }
+                            if (track.remote)
+                                Action(
+                                    "Add to Navidrome playlist",
+                                    Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                ) {
+                                    nav.serverSong = track
+                                    close()
+                                }
+                            else
+                                Action("Often played together", Icons.Rounded.Radio) {
+                                    vm.coListening(track)
+                                    close()
+                                }
                             Action(
                                 if (track.favorite) "Remove from favorites" else "Add to favorites",
                                 Icons.Rounded.Favorite,
@@ -201,7 +210,7 @@ fun Sheets(name: String) {
                                     }
                             }
                         }
-                        if (s.single && track != null && !track.podcast) {
+                        if (s.single && track != null && !track.remote && !track.podcast) {
                             Action("Start local radio", Icons.Rounded.Radio) {
                                 close()
                                 vm.run {

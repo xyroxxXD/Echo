@@ -69,10 +69,20 @@ fun AccessButton() {
 fun Toggle(label: String, key: Preferences.Key<Boolean>, default: Boolean = false) {
     val vm = VM.current
     val value = Pref.current[key] ?: default
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth()
             .target(label)
-            .toggleable(value = value, role = Role.Switch) { vm.set(key, it) }
+            .pressMotion(source, .983f)
+            .toggleable(
+                value = value,
+                interactionSource = source,
+                indication = LocalIndication.current,
+                role = Role.Switch,
+            ) {
+                vm.set(key, it)
+            }
+            .heightIn(min = 48.dp)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -454,7 +464,7 @@ fun EqualizerSheet() {
     val selected = p[Keys.preset] ?: "Flat"
     var naming by remember { mutableStateOf(false) }
     if (p[Keys.parametric] != true)
-        Chips(presets.keys.toList() + mine.keys.sorted() + "Custom", selected) {
+        Chips(presets.keys.toList() + mine.keys.sorted() + "Custom", selected, compact = true) {
             vm.set(Keys.preset, it)
         }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
