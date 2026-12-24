@@ -14,7 +14,7 @@ More dependable playback, playlists you can rearrange and smoother motion throug
 
 - Open a playlist and tap the handle icon to drag its songs into a new order.
 - Moved or renamed files keep their favorite, plays, playlists, cues, lyric offset and episode position. Echo matches the length and file size, plus the title or file name. If several files match, it leaves them alone.
-- Hearted Navidrome songs appear in Favorites. Hearts stay on this device.
+- Hearted Navidrome songs appear in Favorites. In 1.9, hearts stay on this device.
 
 ## Motion and layout
 

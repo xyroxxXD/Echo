@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.Preferences
 import coil.imageLoader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.echo.data.local.*
+import dev.echo.domain.usecase.SmartList
 import dev.echo.domain.usecase.SplitPolicy
+import dev.echo.domain.usecase.smartLists
 import javax.inject.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.awaitClose
@@ -22,6 +24,8 @@ data class Catalog(
     val lyrics: Map<String, Lyrics> = emptyMap(),
     val split: SplitPolicy = SplitPolicy(),
     val originals: List<Track> = emptyList(),
+    /** The user's own smart playlists. */
+    val recipes: List<SmartList> = emptyList(),
 ) {
     val index by lazy { (originals + tracks).associateBy { it.id } }
 
@@ -114,11 +118,11 @@ constructor(
                             it[Keys.artistSplit].orEmpty(),
                             it[Keys.genreSplit].orEmpty(),
                             it[Keys.extractFeat] == true,
-                        )
+                        ) to it[Keys.smartLists]
                     }
                     .distinctUntilChanged()
-            ) { c, policy ->
-                c.copy(split = policy).also { it.index }
+            ) { c, (policy, lists) ->
+                c.copy(split = policy, recipes = smartLists(lists)).also { it.index }
             }
             .flowOn(Dispatchers.Default)
     val rules = dao.rules()
@@ -141,7 +145,11 @@ constructor(
         refresh()
     }
 
-    suspend fun favorite(id: String) = dao.heart(id)
+    /** Toggles the heart and returns whether the song has one now. */
+    suspend fun favorite(id: String): Boolean {
+        dao.heart(id)
+        return dao.get(id)?.favorite == true
+    }
 
     suspend fun shift(id: String, delta: Long) = dao.shift(id, delta)
 

@@ -386,6 +386,7 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
     private var lastSave = 0L
     private val meter = PlayMeter()
     private var heardAt = 0L
+    private var announced: String? = null
     private var steady = 0L
     private var retries = 0
     private var skips = 0
@@ -508,7 +509,7 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
             MediaLibrarySession.Builder(
                 this,
                 player,
-                object : AutoBrowser(scope, repository, db) {
+                object : AutoBrowser(scope, repository, db, ::shareHeart) {
                     override fun onMediaButtonEvent(
                         session: MediaSession,
                         controllerInfo: MediaSession.ControllerInfo,
@@ -902,8 +903,34 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
             skips = 0
         }
         val length = player.duration.takeIf { it > 0 } ?: current?.duration ?: 0L
-        if (meter.add(step, length))
+        if (announced != id) {
+            announced = id
+            sharePlay(id, false)
+        }
+        if (meter.add(step, length)) {
             writes.trySend { db.played(id, System.currentTimeMillis()) }
+            sharePlay(id, true)
+        }
+    }
+
+    /** Tells the user's own server about a play, if they asked for that. Best effort. */
+    private fun sharePlay(id: String, finished: Boolean) {
+        if (!id.startsWith("nav:") || prefs[Keys.serverPlays] != true) return
+        val time = System.currentTimeMillis()
+        scope.launch { ignoringNetwork { server.scrobble(id, time, finished) } }
+    }
+
+    private fun shareHeart(id: String, on: Boolean) {
+        if (!id.startsWith("nav:") || prefs[Keys.serverHearts] != true) return
+        scope.launch { ignoringNetwork { server.star(id, on) } }
+    }
+
+    private suspend fun ignoringNetwork(action: suspend () -> Unit) {
+        try {
+            action()
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("Echo", "Navidrome was not updated")
+        }
     }
 
     /** Endless queue: adds similar songs from the library while the last one plays. */

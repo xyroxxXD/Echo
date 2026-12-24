@@ -64,7 +64,27 @@ val Accent
 @Stable
 class Routes {
     var tab by mutableIntStateOf(0)
-    var detail by mutableStateOf<Shelf?>(null)
+    private var opened by mutableStateOf(emptyList<Shelf>())
+
+    /** The open collection. Setting it replaces the whole path; see [push] and [pop]. */
+    var detail: Shelf?
+        get() = opened.lastOrNull()
+        set(value) {
+            opened = listOfNotNull(value)
+        }
+
+    /** Opens a collection on top of the current one, such as an album from its artist. */
+    fun push(shelf: Shelf) {
+        val last = opened.lastOrNull()
+        if (last?.kind != shelf.kind || last.key != shelf.key) opened = opened + shelf
+    }
+
+    fun pop() {
+        opened = opened.dropLast(1)
+    }
+
+    var recipe by mutableStateOf<SmartList?>(null)
+    var serverPage by mutableStateOf<dev.echo.data.remote.Page?>(null)
     var player by mutableStateOf(false)
     var lyrics by mutableStateOf(false)
     var sheet by mutableStateOf("")

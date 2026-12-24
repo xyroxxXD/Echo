@@ -58,7 +58,7 @@ private val pages =
             "Layout, cover, gestures and mini-player",
             Icons.Rounded.Album,
             Color(0xff8adbc9),
-            "vinyl square rounded background gradient blur liquid glass waveform expressive classic swipe tap long press hold haptic scrolling text marquee quality badges up next party breathing cover pulse",
+            "vinyl square rounded background gradient blur liquid glass waveform expressive classic swipe tap long press hold haptic scrolling text marquee quality badges up next lyrics card party breathing cover pulse",
         ),
         Page(
             "Home & library",
@@ -124,6 +124,7 @@ val homeSections =
         "Daily mix",
         "Smart mixes",
         "Skip Radar",
+        "From Navidrome",
         "On this day",
         "Recents",
         "Recently Added",
@@ -266,6 +267,7 @@ fun PlayerPreferences() {
     Toggle("Scroll long titles", Keys.scrollTitles, true)
     Toggle("Audio quality badge", Keys.showQuality, true)
     Toggle("Up next card", Keys.showNext, true)
+    Toggle("Lyrics card", Keys.lyricsCard, true)
 }
 
 @Composable

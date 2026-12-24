@@ -114,6 +114,12 @@ fun ServerSettings(onBrowse: () -> Unit = {}) {
         )
     } else {
         Text(account?.label.orEmpty(), color = Accent)
+        Toggle("Send hearts to Navidrome", Keys.serverHearts)
+        Toggle("Send plays to Navidrome", Keys.serverPlays)
+        Text(
+            "Your server then shows the songs you heart and play in Echo.",
+            color = Dim,
+        )
         Button(
             {
                 nav.detail = null
@@ -158,7 +164,10 @@ fun ServerLibrary(close: () -> Unit) {
     val server = VM.current.server
     val account by server.account.collectAsStateWithLifecycle()
     val nav = Nav.current
-    var stack by remember(account) { mutableStateOf(listOf(ServerPage("Albums"))) }
+    var stack by remember(account) {
+        mutableStateOf(listOf(ServerPage("Discover")) + listOfNotNull(nav.serverPage))
+    }
+    LaunchedEffect(Unit) { nav.serverPage = null }
     var query by remember(account) { mutableStateOf("") }
     var settings by remember { mutableStateOf(false) }
     LaunchedEffect(server) { runCatching { server.restore() } }
@@ -216,8 +225,9 @@ fun ServerLibrary(close: () -> Unit) {
             },
             placeholder = { Text("Search Navidrome") },
         )
+        Spacer(Modifier.height(10.dp))
         Chips(
-            listOf("Albums", "Artists", "Songs", "Playlists"),
+            listOf("Discover", "Albums", "Artists", "Songs", "Playlists", "Favorites"),
             if (query.isBlank()) page.kind else "",
         ) {
             query = ""
@@ -226,7 +236,10 @@ fun ServerLibrary(close: () -> Unit) {
     }
     val request =
         if (atRoot && query.isNotBlank()) ServerPage("Search", id = query.trim()) else page
-    key(request, account) { ServerResults(request, { stack = stack + it }, ::up) }
+    key(request, account) {
+        if (request.kind == "Discover") ServerDiscover { stack = stack + it }
+        else ServerResults(request, { stack = stack + it }, ::up)
+    }
 }
 
 @Composable
@@ -319,6 +332,16 @@ private fun ServerResults(page: ServerPage, open: (ServerPage) -> Unit, back: ()
                 TextButton({ create = true }, Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Add, null)
                     Text("New playlist")
+                }
+            }
+        if (page.kind == "Album")
+            item("cover", span = { GridItemSpan(maxLineSpan) }) {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ServerCover(page, Modifier.size(210.dp))
+                    Label(page.subtitle, Modifier.padding(top = 14.dp), size = 14)
                 }
             }
         if (detail != null)
@@ -470,17 +493,7 @@ internal fun ServerCover(page: ServerPage, modifier: Modifier) {
     var loading by remember(model) { mutableStateOf(request != null) }
     val shape = if (page.kind == "Artist") CircleShape else MaterialTheme.shapes.medium
     Box(modifier.clip(shape), contentAlignment = Alignment.Center) {
-        Box(Modifier.matchParentSize().background(Raised))
-        Icon(
-            when (page.kind) {
-                "Artist" -> Icons.Rounded.Person
-                "Playlist" -> Icons.Rounded.LibraryMusic
-                else -> Icons.Rounded.Album
-            },
-            null,
-            Modifier.fillMaxSize(.46f),
-            tint = Accent,
-        )
+        SleeveArt(page.id, page.kind + "s", Modifier.matchParentSize())
         if (request != null) {
             AsyncImage(
                 request,

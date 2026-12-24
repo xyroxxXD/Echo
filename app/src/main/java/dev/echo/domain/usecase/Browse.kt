@@ -181,4 +181,7 @@ fun Catalog.smart(source: List<Track> = tracks) =
         ),
         Shelf("Recently Added", source.sortedByDescending { it.added }.take(100), "Smart"),
         Shelf("Never Played", source.filter { it.plays == 0 }, "Smart"),
-    )
+    ) +
+        recipes.map {
+            Shelf(it.name, matching(it, System.currentTimeMillis(), source), "Smart", it.key)
+        }

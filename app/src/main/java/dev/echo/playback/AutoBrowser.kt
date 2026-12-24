@@ -83,6 +83,7 @@ open class AutoBrowser(
     private val scope: CoroutineScope,
     private val repository: LibraryRepository,
     private val db: LibraryDao,
+    private val hearted: (String, Boolean) -> Unit = { _, _ -> },
 ) : MediaLibrarySession.Callback {
     private fun <T> browse(action: suspend Catalog.() -> T): ListenableFuture<T> =
         scope.future(Dispatchers.Default) { repository.catalog.first().action() }
@@ -110,7 +111,7 @@ open class AutoBrowser(
             if (customCommand != favoriteCommand || id == null)
                 SessionResult(SessionError.ERROR_NOT_SUPPORTED)
             else {
-                db.heart(id)
+                hearted(id, repository.favorite(id))
                 SessionResult(SessionResult.RESULT_SUCCESS)
             }
         }

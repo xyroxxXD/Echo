@@ -16,6 +16,18 @@ import org.json.*
 data class ServerAccount(val label: String, val scope: String)
 
 internal const val PAGE_SIZE = 100
+private const val DISCOVER_MS = 10 * 60_000L
+
+data class ServerShelf(val title: String, val albums: List<Page>)
+
+/** Subsonic album list types with the titles Echo shows for them. */
+private val serverShelves =
+    listOf(
+        "newest" to "Recently added",
+        "recent" to "Recently played",
+        "frequent" to "Most played",
+        "random" to "Something different",
+    )
 
 internal fun parseEnvelope(bytes: ByteArray): JSONObject {
     val root = JSONObject(String(bytes, Charsets.UTF_8)).getJSONObject("subsonic-response")
@@ -96,6 +108,7 @@ internal fun JSONObject.song(scope: String): Track {
         false,
         cover,
         null,
+        favorite = tag("starred").isNotEmpty(),
     )
 }
 
@@ -266,6 +279,72 @@ internal constructor(
         }
     }
 
+    /** Adds or removes the server's own favorite mark. */
+    suspend fun star(ref: String, on: Boolean) =
+        withContext(Dispatchers.IO) {
+            val s = required()
+            json(s, if (on) "star" else "unstar", mapOf("id" to songId(ref, s.scope)))
+            Unit
+        }
+
+    /** Reports a song as playing now, or as played once [finished]. */
+    suspend fun scrobble(ref: String, time: Long, finished: Boolean) =
+        withContext(Dispatchers.IO) {
+            val s = required()
+            val params =
+                mapOf(
+                    "id" to songId(ref, s.scope),
+                    "time" to "$time",
+                    "submission" to "$finished",
+                )
+            // A replayed request would count the play twice.
+            writer.newCall(s.request("scrobble", params)).execute().checked().use {
+                parseEnvelope(requireNotNull(it.body).byteStream().limited(1024 * 1024))
+            }
+            Unit
+        }
+
+    private class Discovery(val scope: String, val at: Long, val shelves: List<ServerShelf>)
+
+    @Volatile private var discovery: Discovery? = null
+
+    /** Album shelves for Home and Discover, kept for a while so tab changes do not reload them. */
+    suspend fun discover(fresh: Boolean = false): List<ServerShelf> =
+        withContext(Dispatchers.IO) {
+            val s = required()
+            discovery
+                ?.takeIf {
+                    !fresh &&
+                        it.scope == s.scope &&
+                        System.currentTimeMillis() - it.at in 0 until DISCOVER_MS
+                }
+                ?.let {
+                    return@withContext it.shelves
+                }
+            val shelves =
+                coroutineScope {
+                        serverShelves.map { (type, title) ->
+                            async {
+                                val rows =
+                                    json(
+                                            s,
+                                            "getAlbumList2",
+                                            mapOf("type" to type, "size" to "20", "offset" to "0"),
+                                        )
+                                        .optJSONObject("albumList2")
+                                        ?.rows("album")
+                                        .orEmpty()
+                                ServerShelf(title, rows.map { it.page("Album", s.scope) })
+                            }
+                        }
+                    }
+                    .awaitAll()
+                    .filter { it.albums.isNotEmpty() }
+            if (s !== login) throw ServerFailure("Account changed.")
+            discovery = Discovery(s.scope, System.currentTimeMillis(), shelves)
+            shelves
+        }
+
     suspend fun load(page: Page, offset: Int): Listing =
         withContext(Dispatchers.IO) {
             val s = required()
@@ -332,6 +411,14 @@ internal constructor(
                         fetch("getPlaylist", "id" to page.id)
                             .getJSONObject("playlist")
                             .playlistContents(s.scope)
+                    "Favorites" -> {
+                        val starred = fetch("getStarred2").optJSONObject("starred2") ?: JSONObject()
+                        Listing(
+                            pages("Artist", starred.rows("artist")) +
+                                pages("Album", starred.rows("album")),
+                            songs(starred.rows("song")),
+                        )
+                    }
                     "Search",
                     "Songs" -> {
                         val count = if (page.kind == "Search") "$size" else "0"

@@ -97,6 +97,7 @@ fun Sheets(name: String) {
         )
         when (name) {
             "Mix builder" -> MixBuilder()
+            "Smart playlist" -> SmartListEditor(nav.recipe)
             "Daily mix" -> DailyMixOptions()
             "Equalizer",
             "Audio" -> AudioFx("Equalizer")
@@ -222,7 +223,7 @@ fun Sheets(name: String) {
                                 }
                             }
                             Action("Go to album", Icons.Rounded.Album) {
-                                nav.detail =
+                                nav.push(
                                     Shelf(
                                         track.album,
                                         data.tracks.filter {
@@ -232,12 +233,13 @@ fun Sheets(name: String) {
                                         track.albumId,
                                         track.albumArtist,
                                     )
+                                )
                                 nav.lyrics = false
                                 nav.player = false
                                 close()
                             }
                             Action("Go to artist", Icons.Rounded.Person) {
-                                nav.detail =
+                                nav.push(
                                     Shelf(
                                         track.artist,
                                         data.tracks.filter {
@@ -247,6 +249,7 @@ fun Sheets(name: String) {
                                         },
                                         "Artists",
                                     )
+                                )
                                 nav.lyrics = false
                                 nav.player = false
                                 close()
@@ -294,6 +297,15 @@ fun Sheets(name: String) {
                             Action("Export playlist", Icons.Rounded.FileUpload) {
                                 nav.sheet = "Export"
                             }
+                        if (s.custom) {
+                            Action("Edit smart playlist", Icons.Rounded.Edit) {
+                                nav.recipe = data.recipes.firstOrNull { it.key == s.key }
+                                nav.sheet = "Smart playlist"
+                            }
+                            Action("Delete smart playlist", Icons.Rounded.DeleteOutline) {
+                                nav.sheet = "Delete smart playlist?"
+                            }
+                        }
                         if (s.kind == "Playlists")
                             Action("Delete playlist", Icons.Rounded.DeleteOutline) {
                                 nav.sheet = "Delete playlist?"
@@ -312,6 +324,14 @@ fun Sheets(name: String) {
                         }
                     }
                 }
+            "Delete smart playlist?" -> {
+                Action("Delete the rules and keep the songs", Icons.Rounded.Delete) {
+                    nav.menu?.let { vm.deleteSmart(it.key) }
+                    nav.detail = null
+                    close()
+                }
+                Action("Cancel", Icons.Rounded.Close, ::close)
+            }
             "Delete playlist?" -> {
                 Action("Delete playlist and keep audio files", Icons.Rounded.Delete) {
                     nav.menu?.key?.toLongOrNull()?.let { vm.delete(it) }

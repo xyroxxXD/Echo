@@ -409,6 +409,7 @@ fun FullPlayer(t: Track, sheet: PlayerSheet, motion: PlayerMotion) {
                     SeekBar(t)
                     Controls(t, motion)
                     if (Pref.current[Keys.showNext] != false) NextCard()
+                    if (Pref.current[Keys.lyricsCard] != false) LyricsCard(t)
                     Spacer(Modifier.height(12.dp))
                 }
                 PlayerDock()

@@ -60,6 +60,11 @@ Kotlin 2.0, Jetpack Compose with Material 3, Hilt, Room, DataStore Preferences, 
   replace. Import each one by name (`import dev.echo.ui.icons.Share`): an explicit import wins
   over the Material wildcard imports, so `Icons.Rounded.Share` draws Echo's icon. `IconsTest`
   checks the set.
+- `ui/Glow.kt`: the glow on Home and the per-collection backdrop color (`shelfTint`).
+  `ui/ArtistPage.kt`, `ui/FastScroll.kt`, `ui/LyricsCard.kt` and `ui/ServerDiscover.kt` hold one
+  feature each. Open a collection from inside another with `nav.push`, so Back returns to it.
+- `domain/usecase/SmartLists.kt` and `ui/SmartListEditor.kt`: the user's smart playlists. Their
+  rules are JSON in `Keys.smartLists`, so backups include them without a Room change.
 - `widget/`: Glance widgets. Read playback state inside `provideContent` with
   `rememberWidgetData`, so a running widget session updates. `Turntable.kt` builds the
   spinning record as RemoteViews.

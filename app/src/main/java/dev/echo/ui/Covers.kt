@@ -25,6 +25,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import dev.echo.data.local.*
 import dev.echo.domain.usecase.Shelf
+import dev.echo.domain.usecase.custom
 import dev.echo.ui.icons.Album
 import dev.echo.ui.icons.AutoAwesome
 import dev.echo.ui.icons.Favorite
@@ -52,7 +53,8 @@ private fun sleeve(key: String, kind: String): Sleeve {
                 Sleeve(Color(0xff32d9af), Color(0xff006658), Icons.Rounded.AutoAwesome)
             else -> Sleeve(Color(0xffb686ff), Color(0xff4037b1), Icons.Rounded.Shuffle)
         }
-    val hash = key.hashCode().toUInt()
+    // Scrambled, so that similar names such as "Album 1" and "Album 2" differ in color.
+    val hash = (key.hashCode() * -1640531527).toUInt() shr 7
     val hue = (hash % 360u).toFloat()
     val icon =
         when (kind) {
@@ -71,8 +73,13 @@ private fun sleeve(key: String, kind: String): Sleeve {
     return Sleeve(Color.hsl(hue, .38f, .34f), Color.hsl((hue + 42f) % 360f, .39f, .095f), icon)
 }
 
+/** The main color of the cover Echo draws for a collection without artwork. */
+fun Shelf.sleeveColor(): Color =
+    if (kind == "Artists" || kind == "Smart" && !custom || items.isEmpty()) sleeve(key, kind).top
+    else sleeve(cover?.albumId.orEmpty().ifBlank { cover?.artist.orEmpty() }, "Albums").top
+
 @Composable
-private fun SleeveArt(key: String, kind: String, modifier: Modifier) {
+internal fun SleeveArt(key: String, kind: String, modifier: Modifier) {
     val design = remember(key, kind) { sleeve(key, kind) }
     Box(
         modifier.background(Brush.linearGradient(listOf(design.top, design.bottom))),
@@ -171,8 +178,9 @@ fun Art(
 fun ShelfArt(s: Shelf, modifier: Modifier, round: Int = 16) {
     val shape = if (s.kind == "Artists") CircleShape else RoundedCornerShape(round.dp)
     when {
-        s.kind == "Smart" || s.items.isEmpty() -> SleeveArt(s.key, s.kind, modifier.clip(shape))
-        s.kind == "Playlists" -> {
+        s.kind == "Smart" && !s.custom || s.items.isEmpty() ->
+            SleeveArt(s.key, s.kind, modifier.clip(shape))
+        s.kind == "Playlists" || s.custom -> {
             val covers =
                 remember(s.items) {
                     val distinct = s.items.asSequence().distinctBy { it.albumId }.take(4).toList()

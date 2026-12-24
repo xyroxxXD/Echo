@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
@@ -127,9 +128,15 @@ fun Home() {
             }
     }
     val ordering = orderedNames(p[Keys.homeOrder], homeSections)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+    val list = rememberLazyListState()
+    val part = rememberDayPart()
+    LazyColumn(
+        Modifier.fillMaxSize().homeGlow(list, part),
+        state = list,
+        contentPadding = PaddingValues(bottom = 20.dp),
+    ) {
         item {
-            Top("Home") {
+            Top(part.greeting) {
                 if (db.tracks.isNotEmpty())
                     Btn(Icons.Rounded.AutoAwesome, "Mix builder") { nav.sheet = "Mix builder" }
                 Btn(Icons.Rounded.Insights, "Echo Wrapped") { nav.wrapped = true }
@@ -168,6 +175,8 @@ fun Home() {
                 if (section == "Daily mix" && mix.isNotEmpty() && filter != "Podcasts")
                     item(section) { DailyMix(mix) }
                 if (section == "Smart mixes" && filter != "Podcasts") item(section) { SmartMixes() }
+                if (section == "From Navidrome" && filter != "Podcasts")
+                    item(section) { ServerHome() }
                 if (section == "Skip Radar" && filter != "Podcasts")
                     item(section) { SkipRadarCard() }
                 if (section == "Recents" && sections["Recents"].orEmpty().isNotEmpty())
@@ -546,6 +555,11 @@ fun LibraryScreen() {
         if (category == "Playlists")
             Btn(Icons.Rounded.FileOpen, "Import M3U or M3U8") { importer.launch(arrayOf("*/*")) }
         if (category == "Playlists")
+            Btn(Icons.Rounded.AutoAwesome, "New smart playlist") {
+                nav.recipe = null
+                nav.sheet = "Smart playlist"
+            }
+        if (category == "Playlists")
             Btn(Icons.Rounded.Add, "New playlist") { nav.save = emptyList() }
         if (folder) FolderOptions(path, rows)
         Btn(Icons.Rounded.Settings, "Settings") { nav.settings = true }
@@ -627,24 +641,43 @@ fun LibraryScreen() {
         }
     }
     key(category, path) {
-        if (grid)
-            LazyVerticalGrid(
-                GridCells.Adaptive(140.dp),
-                contentPadding =
-                    PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 44.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(17.dp),
-            ) {
-                gridItems(rows, key = { _, s -> s.kind + ":" + s.key }) { i, s ->
-                    Tile(s, Modifier.glide(this@gridItems).fillMaxWidth().arrive(i)) { open(s) }
+        val cells = rememberLazyGridState()
+        val list = rememberLazyListState()
+        Box(Modifier.fillMaxSize()) {
+            if (grid)
+                LazyVerticalGrid(
+                    GridCells.Adaptive(140.dp),
+                    state = cells,
+                    contentPadding =
+                        PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 44.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(17.dp),
+                ) {
+                    gridItems(rows, key = { _, s -> s.kind + ":" + s.key }) { i, s ->
+                        Tile(s, Modifier.glide(this@gridItems).fillMaxWidth().arrive(i)) { open(s) }
+                    }
                 }
-            }
-        else
-            LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-                itemsIndexed(rows, key = { _, s -> s.kind + ":" + s.key }) { i, s ->
-                    Box(Modifier.glide(this)) { ShelfRow(s, i) { open(s) } }
+            else
+                LazyColumn(state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
+                    itemsIndexed(rows, key = { _, s -> s.kind + ":" + s.key }) { i, s ->
+                        Box(Modifier.glide(this)) { ShelfRow(s, i) { open(s) } }
+                    }
                 }
+            // The two layouts have their own scroll state.
+            key(grid) {
+                FastScroll(
+                    rows.size,
+                    { if (grid) cells.firstVisibleItemIndex else list.firstVisibleItemIndex },
+                    {
+                        if (grid) cells.layoutInfo.visibleItemsInfo.size
+                        else list.layoutInfo.visibleItemsInfo.size
+                    },
+                    { if (grid) cells.isScrollInProgress else list.isScrollInProgress },
+                    { rows.getOrNull(it)?.landmark(sort).orEmpty() },
+                    { if (grid) cells.scrollToItem(it) else list.scrollToItem(it) },
+                )
             }
+        }
     }
 }
 
@@ -685,14 +718,35 @@ fun Detail(group: Shelf) {
     val nav = Nav.current
     val db = DB.current
     val vm = VM.current
-    BackHandler { nav.detail = null }
+    BackHandler { nav.pop() }
     val items =
         remember(group, db) {
-            if (group.kind == "Smart") db.smart().first { it.key == group.key }.items
+            if (group.kind == "Smart")
+                db.smart().firstOrNull { it.key == group.key }?.items.orEmpty()
             else if (group.kind == "Playlists") db.playlist(group.key.toLong())
             else group.items.mapNotNull { db.index[it.id] }
         }
-    val shelf = remember(items, group) { group.copy(items = items) }
+    // A renamed smart playlist shows its new name at once.
+    val name = db.recipes.firstOrNull { it.key == group.key }?.name ?: group.title
+    val shelf = remember(items, group, name) { group.copy(title = name, items = items) }
+    val artist = group.kind == "Artists"
+    val albums =
+        remember(items, artist) {
+            if (artist) items.albums().sortedByDescending { it.cover?.year } else emptyList()
+        }
+    val popular = remember(items, artist) { if (artist) items.popular() else emptyList() }
+    val more =
+        remember(db.tracks, group) {
+            val by = group.items.firstOrNull()?.albumArtist.orEmpty()
+            if (group.kind != "Albums" || by.isBlank() || by.contains("unknown", true)) emptyList()
+            else
+                db.tracks
+                    .filter { !it.podcast && it.albumArtist == by && it.albumId != group.key }
+                    .albums()
+                    .sortedByDescending { it.cover?.year }
+                    .take(20)
+        }
+    val tint = shelfTint(shelf)
     val list = rememberLazyListState()
     val sortable = group.kind == "Playlists" && items.size > 1
     var arranging by remember { mutableStateOf(false) }
@@ -701,13 +755,20 @@ fun Detail(group: Shelf) {
     val data by rememberUpdatedState(db)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = list) {
-            item(contentType = "Header") {
+            if (artist)
+                item(contentType = "Artist") {
+                    Column {
+                        ArtistHeader(shelf, list, albums.size, nav::pop)
+                        PlayButtons(items)
+                    }
+                }
+            else item(contentType = "Header") {
                 Column(
                     Modifier.fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Tint.current, Color.Transparent))),
+                        .background(Brush.verticalGradient(listOf(tint, Color.Transparent))),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Top(group.kind, { nav.detail = null }) {
+                    Top(group.kind, nav::pop) {
                         if (sortable)
                             Btn(
                                 if (arranging) Icons.Rounded.Close else Icons.Rounded.DragHandle,
@@ -718,8 +779,14 @@ fun Detail(group: Shelf) {
                             }
                         Btn(Icons.Rounded.MoreVert, "Collection options") { nav.options(shelf) }
                     }
-                    ShelfArt(shelf, Modifier.recede(list).size(208.dp), 28)
-                    Title(group.title, Modifier.padding(16.dp), 26)
+                    ShelfArt(
+                        shelf,
+                        Modifier.recede(list)
+                            .size(220.dp)
+                            .shadow(26.dp, RoundedCornerShape(28.dp), clip = false),
+                        28,
+                    )
+                    Title(name, Modifier.padding(16.dp), 28)
                     Label(
                         listOf(group.subtitle, trackCount(items.size), clock(shelf.duration))
                             .filter { it.isNotBlank() }
@@ -738,9 +805,19 @@ fun Detail(group: Shelf) {
                         vm.move(id, rows[from].ordinal, rows[to].ordinal)
                     }
                 }
-            else songRows(group, items)
+            else {
+                if (popular.size > 2) popularSongs(popular)
+                if (albums.size > 1) item(contentType = "Strip") { ShelfStrip("Albums", albums) }
+                if (artist) item(contentType = "Heading") { Heading("All songs") }
+                if (items.isEmpty() && group.kind == "Smart")
+                    item { Empty("No songs match yet. They appear here on their own.") }
+                songRows(group, items)
+            }
+            if (more.isNotEmpty())
+                item(contentType = "Strip") { ShelfStrip("More by ${more.first().subtitle}", more) }
+            item { Spacer(Modifier.height(24.dp)) }
         }
-        CollapsedBar(group, items, list)
+        CollapsedBar(shelf, items, list, tint)
     }
 }
 
@@ -760,10 +837,22 @@ private fun Modifier.recede(list: LazyListState): Modifier {
 
 /** A slim title bar once the header has scrolled away, so back and play stay in reach. */
 @Composable
-private fun BoxScope.CollapsedBar(group: Shelf, items: List<Track>, list: LazyListState) {
+private fun BoxScope.CollapsedBar(
+    group: Shelf,
+    items: List<Track>,
+    list: LazyListState,
+    tint: Color,
+) {
     val nav = Nav.current
     val vm = VM.current
-    val shown by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    // The header takes its own back button along, so the bar comes in before all of it is gone.
+    val turn = with(LocalDensity.current) { 210.dp.toPx() }
+    val shown by
+        remember(list, turn) {
+            derivedStateOf {
+                list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > turn
+            }
+        }
     val motion = Pref.current.motionEnabled()
     AnimatedVisibility(
         shown,
@@ -778,11 +867,11 @@ private fun BoxScope.CollapsedBar(group: Shelf, items: List<Track>, list: LazyLi
         Row(
             Modifier.fillMaxWidth()
                 .shadow(6.dp)
-                .background(lerp(MaterialTheme.colorScheme.background, Tint.current, .55f))
+                .background(lerp(MaterialTheme.colorScheme.background, tint, .7f))
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Btn(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { nav.detail = null }
+            Btn(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { nav.pop() }
             Title(group.title, Modifier.weight(1f).padding(start = 4.dp), 18, 1)
             Btn(Icons.Rounded.PlayArrow, "Play all", Accent, 30) { vm.play(items, explicit = true) }
         }

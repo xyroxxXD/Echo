@@ -170,7 +170,29 @@ constructor(
 
     fun <T> set(key: Preferences.Key<T>, value: T) = run { library.set(key, value) }
 
-    fun heart(track: Track) = run { library.favorite(track) }
+    fun heart(track: Track) = run {
+        val on = library.favorite(track)
+        if (track.remote && prefs.value[Keys.serverHearts] == true)
+            try {
+                server.star(track.id, on)
+            } catch (e: java.io.IOException) {
+                messages.emit("Saved in Echo. Navidrome could not be updated.")
+            }
+    }
+
+    fun saveSmart(list: SmartList) = update {
+        val all = smartLists(it[Keys.smartLists])
+        it[Keys.smartLists] =
+            (if (all.any { old -> old.id == list.id })
+                    all.map { old -> if (old.id == list.id) list else old }
+                else all + list)
+                .encoded()
+    }
+
+    fun deleteSmart(key: String) = update {
+        it[Keys.smartLists] =
+            smartLists(it[Keys.smartLists]).filterNot { list -> list.key == key }.encoded()
+    }
 
     private val readOnlyLyrics = mutableSetOf<String>()
 

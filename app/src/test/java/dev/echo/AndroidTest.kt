@@ -506,7 +506,12 @@ class AndroidTest {
             }
             compose.onNodeWithText("Library").performClick()
             compose.onNodeWithText("Navidrome").performClick()
-            waitFor(hasText("Record 0"))
+            waitFor(hasText("Recently added"))
+            compose.mainClock.advanceTimeBy(900)
+            capture(".discover.png")
+            compose.onNodeWithText("Albums").performClick()
+            waitFor(hasText("Recently added").not() and hasText("Record 0"))
+            waitFor(hasContentDescription("Show album grid"))
             compose.onAllNodesWithText("Echo · 2026").onFirst().assertIsDisplayed()
             compose.onNodeWithContentDescription("Show album grid").performClick()
             waitFor(hasContentDescription("Show album list"))
@@ -717,6 +722,115 @@ class AndroidTest {
         handle(1).performTouchInput { up() }
         compose.waitUntil(10000) { playback.player.getMediaItemAt(3).mediaId == "Cedar" }
         assertEquals("Dune", playback.player.getMediaItemAt(1).mediaId)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun artistPagesSmartPlaylistsAndLyricsCard() {
+        val titles =
+            listOf("Glass Harbour", "Paper Suns", "Northbound", "Low Tide", "Small Hours", "Ember")
+        val songs =
+            List(48) { i ->
+                val album = i / 6
+                sample()
+                    .copy(
+                        id = "s$i",
+                        title = titles[i % 6] + if (album > 0) " ${album + 1}" else "",
+                        artist = if (album < 3) "Northern Skies" else "June Lake $album",
+                        albumArtist = if (album < 3) "Northern Skies" else "June Lake $album",
+                        album = listOf("After Hours", "Tidewater", "First Light")[album % 3],
+                        albumId = "album$album",
+                        year = 1994 + album * 4,
+                        genre = if (album % 2 == 0) "Indie" else "Electronic",
+                        plays = if (i < 9) 40 - i * 3 else 0,
+                        uri = "file:///music/$i.flac",
+                    )
+            }
+        val lyrics =
+            listOf(
+                    "Hold the light a little longer",
+                    "While the water learns our names",
+                    "Every window holds a morning",
+                    "Every morning holds a train",
+                )
+                .mapIndexed { i, line -> "[00:0${i * 2}.00]$line" }
+                .joinToString("\n")
+        runBlocking { playback.db.synchronize(songs, mapOf("s0" to lyrics), emptyList()) }
+        fun waitFor(text: String) =
+            compose.waitUntil(10000) {
+                shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(java.time.Duration.ofMillis(50))
+                compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+        fun chip(from: String, to: String) {
+            compose
+                .onAllNodes(
+                    hasScrollToIndexAction() and hasAnyDescendant(hasText(from) or hasText(to))
+                )
+                .onFirst()
+                .performScrollToNode(hasText(to))
+            compose.onNodeWithText(to).performClick()
+        }
+        waitFor("Recently Added")
+        capture(".home.png")
+        compose.onNodeWithText("Library").performClick()
+        chip("Playlists", "Artists")
+        waitFor("Northern Skies")
+        compose.onNodeWithText("Northern Skies").performClick()
+        waitFor("Popular")
+        capture(".artist.png")
+        compose
+            .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Popular")))
+            .performScrollToNode(hasText("Tidewater"))
+        compose.onNodeWithText("Tidewater").performClick()
+        waitFor("Albums")
+        compose.mainClock.advanceTimeBy(900)
+        capture(".album.png")
+        compose
+            .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Tidewater")))
+            .performScrollToNode(hasText("More by Northern Skies"))
+        // Back returns to the artist the album was opened from. It stays in reach while scrolled.
+        compose.onAllNodesWithContentDescription("Back").onLast().assertIsDisplayed().performClick()
+        waitFor("Popular")
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        chip("Artists", "Playlists")
+        compose.onNodeWithContentDescription("New smart playlist").performClick()
+        compose.onNodeWithText("Name, such as Forgotten favorites").performTextInput("Nineties")
+        chip("2020s", "1990s")
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("12 tracks").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture(".smart.png", sheet = true)
+        compose.onNodeWithText("Save").performClick()
+        waitFor("Nineties")
+        compose.onNodeWithText("Nineties").performClick()
+        compose.onAllNodesWithText("12 tracks", substring = true).onFirst().assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        waitFor("Never Played")
+        compose.waitForIdle()
+        chip("Playlists", "Songs")
+        waitFor("Glass Harbour")
+        compose
+            .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Glass Harbour")))
+            .performTouchInput { swipeUp() }
+        capture(".songs.png")
+
+        runBlocking { playback.repository.set(Keys.reduceMotion, true) }
+        compose.runOnIdle {
+            playback.player.setMediaItems(songs.take(3).map { it.item() })
+            playback.player.seekTo(2500)
+        }
+        compose.waitUntil(10000) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            compose.onAllNodesWithTag("mini").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("mini").performClick()
+        compose.onNodeWithContentDescription("Open full lyrics").performScrollTo()
+        capture(".card.png")
+        compose.onNodeWithContentDescription("Open full lyrics").performClick()
+        compose.onNodeWithContentDescription("Seek lyrics").assertIsDisplayed()
     }
 
     @Test
