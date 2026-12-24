@@ -118,7 +118,12 @@ fun Modifier.pressMotion(source: MutableInteractionSource, strength: Float = .84
 }
 
 @Composable
-fun Title(text: String, modifier: Modifier = Modifier, size: Int = 24) {
+fun Title(
+    text: String,
+    modifier: Modifier = Modifier,
+    size: Int = 24,
+    lines: Int = Int.MAX_VALUE,
+) {
     Text(
         text,
         modifier,
@@ -126,6 +131,8 @@ fun Title(text: String, modifier: Modifier = Modifier, size: Int = 24) {
         lineHeight = (size + 5).sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.5).sp,
+        maxLines = lines,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -243,6 +250,7 @@ fun Top(title: String, back: (() -> Unit)? = null, actions: @Composable RowScope
 @Composable
 fun EchoApp(vm: MainViewModel) {
     val routes = remember { Routes() }
+    val trail = remember { PageTrail() }
     val data by vm.db.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val id by
@@ -417,8 +425,15 @@ fun EchoApp(vm: MainViewModel) {
                         ) { padding ->
                             Column(Modifier.padding(padding).fillMaxSize()) {
                                 val detail = routes.detail
+                                val order = orderedNames(prefs[Keys.navOrder], defaultTabs)
                                 key(routes.tab, detail?.key) {
-                                    Column(Modifier.fillMaxSize().pageEntrance()) {
+                                    val entry = remember {
+                                        trail.visit(
+                                            order.indexOf(defaultTabs[routes.tab]),
+                                            detail != null,
+                                        )
+                                    }
+                                    Column(Modifier.fillMaxSize().pageEntrance(entry)) {
                                         if (detail != null) Detail(detail)
                                         else
                                             when (routes.tab) {
@@ -430,10 +445,8 @@ fun EchoApp(vm: MainViewModel) {
                                 }
                             }
                         }
-                        if (routes.wrapped) WrappedScreen()
-                        if (routes.settings) {
-                            SettingsScreen()
-                        }
+                        ScreenLayer(routes.wrapped) { WrappedScreen() }
+                        ScreenLayer(routes.settings) { SettingsScreen() }
                         // Linear specs of one length, so the seek fraction is the visual progress
                         // and the sheet's top edge stays under the finger.
                         expansion.AnimatedVisibility(

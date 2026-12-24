@@ -84,6 +84,14 @@ class Playback @Inject constructor(@ApplicationContext private val context: Cont
     dev.echo.data.repository.PlaybackRepository {
     internal val mutable = MutableStateFlow(Now())
     internal val signal = SignalBus()
+    private val notes = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    override val notices = notes.asSharedFlow()
+
+    /** Shows a short message in the app, if it is open. */
+    internal fun note(text: String) {
+        notes.tryEmit(text)
+    }
+
     override val peaks = signal.peaks.asStateFlow()
     override val spectrum = signal.bins.asStateFlow()
 

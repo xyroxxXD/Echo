@@ -64,6 +64,7 @@ constructor(
     init {
         run { library.observe() }
         run { audio.connect() }
+        run { audio.notices.collect { messages.emit(it) } }
     }
 
     fun run(action: suspend () -> Unit) =
@@ -214,6 +215,9 @@ constructor(
         library.save(name, items, list)
         messages.emit("Saved to $name")
     }
+
+    /** Moves the playlist entry with ordinal [from] to where the one with ordinal [to] is. */
+    fun move(list: Long, from: Int, to: Int) = run { library.move(list, from, to) }
 
     fun delete(id: Long) = run { library.delete(id) }
 

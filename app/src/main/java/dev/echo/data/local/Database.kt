@@ -313,6 +313,24 @@ abstract class LibraryDao {
         add(ids.mapIndexed { i, id -> Entry(key, start + i, id) })
     }
 
+    @Query("SELECT * FROM Entry WHERE playlistId=:id ORDER BY ordinal")
+    protected abstract suspend fun rows(id: Long): List<Entry>
+
+    @Query("DELETE FROM Entry WHERE playlistId=:id")
+    protected abstract suspend fun clearRows(id: Long)
+
+    /** Moves one playlist entry to the place of another; both are named by their ordinals. */
+    @Transaction
+    open suspend fun move(id: Long, from: Int, to: Int) {
+        val rows = rows(id).toMutableList()
+        val start = rows.indexOfFirst { it.ordinal == from }
+        val end = rows.indexOfFirst { it.ordinal == to }
+        if (start < 0 || end < 0 || start == end) return
+        rows.add(end, rows.removeAt(start))
+        clearRows(id)
+        add(rows.mapIndexed { i, row -> row.copy(ordinal = i) })
+    }
+
     @Query("DELETE FROM Playlist WHERE id=:id") abstract suspend fun deleteList(id: Long)
 
     @Query("DELETE FROM Entry WHERE playlistId=:list AND ordinal=:ordinal")
@@ -350,11 +368,62 @@ abstract class LibraryDao {
     )
     protected abstract suspend fun artists()
 
+    @Query("UPDATE Entry SET trackId=:to WHERE trackId=:from")
+    protected abstract suspend fun moveEntries(from: String, to: String)
+
+    @Query("UPDATE PlayHistory SET trackId=:to WHERE trackId=:from")
+    protected abstract suspend fun moveHistory(from: String, to: String)
+
+    @Query("UPDATE OR REPLACE Listening SET trackId=:to WHERE trackId=:from")
+    protected abstract suspend fun moveListening(from: String, to: String)
+
+    @Query("UPDATE OR REPLACE PodcastProgress SET id=:to WHERE id=:from")
+    protected abstract suspend fun moveProgress(from: String, to: String)
+
+    @Query("UPDATE HotCue SET trackId=:to WHERE trackId=:from")
+    protected abstract suspend fun moveCues(from: String, to: String)
+
+    @Query("UPDATE Skip SET trackId=:to WHERE trackId=:from")
+    protected abstract suspend fun moveSkips(from: String, to: String)
+
+    @Query("DELETE FROM Lyrics WHERE id=:id") protected abstract suspend fun dropLyrics(id: String)
+
+    @Query("DELETE FROM Track WHERE id=:id") protected abstract suspend fun dropTrack(id: String)
+
+    /** Hands everything saved about the track at [from] to the same file, now found at [to]. */
+    private suspend fun relocate(from: String, to: String) {
+        val before = get(from) ?: return
+        val now = get(to) ?: return
+        write(
+            listOf(
+                now.copy(
+                    favorite = before.favorite,
+                    plays = before.plays,
+                    lastPlayed = before.lastPlayed,
+                    added = before.added,
+                )
+            )
+        )
+        moveEntries(from, to)
+        moveHistory(from, to)
+        moveListening(from, to)
+        moveProgress(from, to)
+        moveCues(from, to)
+        moveSkips(from, to)
+        words(from)?.let { old ->
+            val text = old.text.ifBlank { words(to)?.text.orEmpty() }
+            writeLyrics(Lyrics(to, text, old.offset))
+            dropLyrics(from)
+        }
+        dropTrack(from)
+    }
+
     @Transaction
     open suspend fun synchronize(
         changed: List<Track>,
         texts: Map<String, String>,
         missing: List<String>,
+        moved: Map<String, String> = emptyMap(),
     ) {
         // Re-read user state inside the transaction since playback can continue during a scan.
         write(
@@ -366,6 +435,7 @@ abstract class LibraryDao {
         )
         texts.forEach { (id, text) -> writeLyrics(Lyrics(id, text, words(id)?.offset ?: 0)) }
         missing.chunked(800).forEach { hide(it) }
+        moved.forEach { (to, from) -> relocate(from, to) }
         clearAlbums()
         clearArtists()
         albums()

@@ -25,7 +25,10 @@ data class Catalog(
 ) {
     val index by lazy { (originals + tracks).associateBy { it.id } }
 
-    fun playlist(id: Long) = entries.filter { it.playlistId == id }.mapNotNull { index[it.trackId] }
+    fun playlist(id: Long) = playable(id).mapNotNull { index[it.trackId] }
+
+    /** The entries behind [playlist], in the same order, without songs missing from the library. */
+    fun playable(id: Long) = entries.filter { it.playlistId == id && it.trackId in index }
 }
 
 @Singleton
@@ -153,6 +156,8 @@ constructor(
     suspend fun removeCue(id: Long) = dao.removeCue(id)
 
     suspend fun save(name: String, ids: List<String>, list: Long?) = dao.playlist(name, ids, list)
+
+    suspend fun move(list: Long, from: Int, to: Int) = dao.move(list, from, to)
 
     suspend fun delete(id: Long) = dao.deleteList(id)
 

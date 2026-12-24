@@ -341,7 +341,17 @@ constructor(
                             old.values.filter { it.available && it.id !in seen }.map { it.id }
                         else emptyList()
                     if (changed.isNotEmpty() || texts.isNotEmpty() || missing.isNotEmpty())
-                        db.synchronize(changed, texts, missing)
+                        db.synchronize(
+                            changed,
+                            texts,
+                            missing,
+                            movedFiles(
+                                changed.filter { it.id !in old },
+                                missing.toHashSet().let { lost ->
+                                    old.values.filter { !it.available && it.id !in seen || it.id in lost }
+                                },
+                            ),
+                        )
                     if (failures > 0) warnings.add("$failures files could not be read")
                     status.value =
                         Scan(false, seen.size - failures, warnings.joinToString().ifEmpty { null })

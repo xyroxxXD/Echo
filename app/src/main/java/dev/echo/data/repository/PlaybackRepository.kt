@@ -2,11 +2,15 @@ package dev.echo.data.repository
 
 import dev.echo.data.local.Track
 import dev.echo.playback.Now
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 interface PlaybackRepository {
     val connected: StateFlow<Boolean>
     val state: StateFlow<Now>
+
+    /** One-off messages from playback, such as a skipped file. */
+    val notices: Flow<String>
 
     suspend fun connect()
 

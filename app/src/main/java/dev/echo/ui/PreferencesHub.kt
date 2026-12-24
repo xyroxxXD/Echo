@@ -86,7 +86,7 @@ private val pages =
             "Equalizer, fade and normalization",
             Icons.Rounded.GraphicEq,
             Color(0xff94c6ff),
-            "replaygain gapless silence crossfade volume bass preamp audio effects AutoEQ APO parametric spectrum EQ",
+            "endless queue autoplay similar songs replaygain gapless silence crossfade volume bass preamp audio effects AutoEQ APO parametric spectrum EQ",
         ),
         Page(
             "Lyrics",

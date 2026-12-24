@@ -13,12 +13,17 @@ import androidx.media3.session.*
 import dagger.hilt.android.AndroidEntryPoint
 import dev.echo.data.local.*
 import dev.echo.data.repository.*
+import dev.echo.domain.usecase.continuation
 import dev.echo.widget.EchoWidget
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import org.json.JSONArray
+
+/** Playing this long without an error clears the retry and skip limits. */
+private const val STEADY_MS = 5_000L
+private const val RETRY_DELAY_MS = 2_000L
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @AndroidEntryPoint
@@ -379,7 +384,14 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
         (position - (prefs[Keys.resumeBack] ?: 0).coerceIn(0, 30) * 1000L).coerceAtLeast(0)
 
     private var lastSave = 0L
-    private var pendingCount = true
+    private val meter = PlayMeter()
+    private var heardAt = 0L
+    private var steady = 0L
+    private var retries = 0
+    private var skips = 0
+    private var recovering = false
+    private var recoverJob: Job? = null
+    private var extended: String? = null
     private var queue = listOf<String>()
     private var encodedQueue: Pair<List<String>, String>? = null
     private var message: String? = null
@@ -547,6 +559,17 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
             )
         )
         session = builder.build()
+        // The heart in the media notification and on the lock screen follows the current song.
+        scope.launch {
+            combine(
+                    repository.catalog,
+                    bridge.state.map { it.id }.distinctUntilChanged(),
+                ) { data, id ->
+                    data.index[id]?.favorite
+                }
+                .distinctUntilChanged()
+                .collect { session.setCustomLayout(listOfNotNull(it?.let(::favoriteButton))) }
+        }
         bridge.service = this
         manager?.registerAudioDeviceCallback(devices, android.os.Handler(mainLooper))
         repository.observe()
@@ -664,7 +687,11 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
         if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause()
         else {
             if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(0)
-            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            if (player.playbackState == Player.STATE_IDLE) {
+                retries = 0
+                skips = 0
+                player.prepare()
+            }
             player.play()
         }
     }
@@ -689,10 +716,14 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
         player.playbackParameters = PlaybackParameters(speed, pitchRatio(prefs[Keys.pitch] ?: 0))
         // DefaultAudioSink's processor chain routes this to SilenceSkippingAudioProcessor.
         player.skipSilenceEnabled = prefs[Keys.silence] == true
+        // Keep Wi-Fi awake for streams, or they can stall once the screen turns off.
+        player.setWakeMode(if (t?.remote == true) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
     }
 
     private fun tick() {
         val now = SystemClock.elapsedRealtime()
+        listen(now)
+        extendQueue()
         if (player.isPlaying) section?.restartAt(player.currentPosition)?.let { player.seekTo(it) }
         if (now - volumeAt >= 300) {
             volumeAt = now
@@ -750,9 +781,9 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
                 player.setAudioAttributes(attributes, true)
                 player.addListener(this)
                 rack = swap.second
-                pendingCount = true
+                meter.reset()
                 configure()
-                count()
+                measure()
                 store()
             }
         } else {
@@ -858,12 +889,50 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
         }
     }
 
-    private fun count() {
-        measure()
-        if (pendingCount && player.isPlaying) {
-            val id = player.currentMediaItem?.mediaId ?: return
-            pendingCount = false
+    /** Counts a play once enough of the current song was heard, not when it starts. */
+    private fun listen(now: Long) {
+        val last = heardAt
+        heardAt = if (player.isPlaying) now else 0L
+        if (last == 0L || heardAt == 0L) return
+        val id = player.currentMediaItem?.mediaId ?: return
+        val step = ((now - last) * player.playbackParameters.speed).toLong()
+        steady += step
+        if (steady >= STEADY_MS) {
+            retries = 0
+            skips = 0
+        }
+        val length = player.duration.takeIf { it > 0 } ?: current?.duration ?: 0L
+        if (meter.add(step, length))
             writes.trySend { db.played(id, System.currentTimeMillis()) }
+    }
+
+    /** Endless queue: adds similar songs from the library while the last one plays. */
+    private fun extendQueue() {
+        if (prefs[Keys.endless] != true || !player.isPlaying || player.hasNextMediaItem()) return
+        val t = current ?: return
+        if (
+            t.podcast ||
+                t.remote ||
+                extended == t.id ||
+                stopAfter > 0 ||
+                section != null ||
+                player.repeatMode != Player.REPEAT_MODE_OFF
+        )
+            return
+        extended = t.id
+        val library = catalog.tracks
+        val used = queue.toHashSet()
+        scope.launch {
+            val more =
+                withContext(Dispatchers.Default) {
+                    library.continuation(t, used, System.currentTimeMillis())
+                }
+            if (
+                more.isNotEmpty() &&
+                    player.currentMediaItem?.mediaId == t.id &&
+                    !player.hasNextMediaItem()
+            )
+                player.addMediaItems(more.map(Track::item))
         }
     }
 
@@ -900,7 +969,9 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
         }
         previousSpeedKey = speedKey()
         section = null
-        pendingCount = true
+        meter.reset()
+        extended = null
+        recoverJob?.cancel()
         message = null
         crossfade.cancel()
         configure()
@@ -914,7 +985,7 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
             catalog.progress[t.id]
                 ?.takeUnless { it.done }
                 ?.let { player.seekTo(resumeAt(it.position)) }
-        count()
+        measure()
     }
 
     override fun onPositionDiscontinuity(
@@ -926,6 +997,7 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
         val skipped = oldPosition.mediaItem?.mediaId
         if (
             skipped != null &&
+                !recovering &&
                 earlySkip(
                     reason,
                     skipped,
@@ -973,8 +1045,9 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (isPlaying) {
             if (fadeStart != null) fadeStart = SystemClock.elapsedRealtime()
+            message = null
             wakeTicker.trySend(Unit)
-            count()
+            measure()
         } else {
             crossfade.cancel()
             store()
@@ -991,10 +1064,42 @@ class PlaybackService : MediaLibraryService(), Player.Listener {
     }
 
     override fun onPlayerError(error: PlaybackException) {
-        message =
-            if (current?.remote == true)
-                "Stream unavailable. Check your connection or reconnect to Navidrome."
-            else error.errorCodeName
+        val t = current
+        val id = player.currentMediaItem?.mediaId
+        val connection = t?.remote == true && error.errorCode in 2000..2999
+        steady = 0
+        recoverJob?.cancel()
+        val hasNext = player.hasNextMediaItem()
+        when (recovery(player.playWhenReady, connection, retries, skips, hasNext)) {
+            Recovery.RETRY -> {
+                retries++
+                message = "Reconnecting…"
+                recoverJob =
+                    scope.launch(Dispatchers.Main) {
+                        delay(RETRY_DELAY_MS * retries)
+                        if (player.playWhenReady && player.currentMediaItem?.mediaId == id)
+                            player.prepare()
+                    }
+            }
+            Recovery.SKIP -> {
+                skips++
+                bridge.note("Skipped “${t?.title ?: "a song"}”. It can't be played.")
+                // Runs after this callback, so the seek reports its events in order.
+                recoverJob =
+                    scope.launch(Dispatchers.Main) {
+                        if (player.currentMediaItem?.mediaId != id) return@launch
+                        recovering = true
+                        player.seekToNextMediaItem()
+                        player.prepare()
+                        recovering = false
+                    }
+            }
+            Recovery.STOP ->
+                message =
+                    if (t?.remote == true)
+                        "Stream unavailable. Check your connection or reconnect to Navidrome."
+                    else error.errorCodeName
+        }
     }
 
     override fun onDestroy() {

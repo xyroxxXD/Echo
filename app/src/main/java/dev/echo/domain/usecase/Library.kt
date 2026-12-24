@@ -76,6 +76,8 @@ constructor(
         repo.save(name.trim(), items.map { it.id }, list)
     }
 
+    suspend fun move(list: Long, from: Int, to: Int) = repo.move(list, from, to)
+
     suspend fun delete(id: Long) = repo.delete(id)
 
     suspend fun remove(list: Long, ordinal: Int) = repo.remove(list, ordinal)

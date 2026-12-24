@@ -1,5 +1,6 @@
 package dev.echo.playback
 
+import android.os.Bundle
 import androidx.media3.common.*
 import androidx.media3.session.*
 import androidx.media3.session.MediaLibraryService.LibraryParams
@@ -66,6 +67,17 @@ private fun <T> List<T>.page(page: Int, size: Int): List<T> {
     )
 }
 
+private val favoriteCommand = SessionCommand("dev.echo.FAVORITE", Bundle.EMPTY)
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun favoriteButton(on: Boolean): CommandButton =
+    CommandButton.Builder(
+            if (on) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
+        )
+        .setDisplayName(if (on) "Remove from favorites" else "Add to favorites")
+        .setSessionCommand(favoriteCommand)
+        .build()
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 open class AutoBrowser(
     private val scope: CoroutineScope,
@@ -74,6 +86,35 @@ open class AutoBrowser(
 ) : MediaLibrarySession.Callback {
     private fun <T> browse(action: suspend Catalog.() -> T): ListenableFuture<T> =
         scope.future(Dispatchers.Default) { repository.catalog.first().action() }
+
+    override fun onConnect(
+        session: MediaSession,
+        controller: ControllerInfo,
+    ): MediaSession.ConnectionResult =
+        MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            .setAvailableSessionCommands(
+                MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                    .add(favoriteCommand)
+                    .build()
+            )
+            .build()
+
+    override fun onCustomCommand(
+        session: MediaSession,
+        controller: ControllerInfo,
+        customCommand: SessionCommand,
+        args: Bundle,
+    ): ListenableFuture<SessionResult> {
+        val id = session.player.currentMediaItem?.mediaId
+        return scope.future {
+            if (customCommand != favoriteCommand || id == null)
+                SessionResult(SessionError.ERROR_NOT_SUPPORTED)
+            else {
+                db.heart(id)
+                SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+        }
+    }
 
     override fun onGetLibraryRoot(
         session: MediaLibrarySession,

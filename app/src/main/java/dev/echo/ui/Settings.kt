@@ -412,6 +412,12 @@ fun SettingsScreen() {
                             Section("Audio")
                             Toggle("Gapless albums", Keys.gapless, true)
                             FadeSettings()
+                            Toggle("Endless queue", Keys.endless)
+                            Text(
+                                "When the last song starts, Echo adds similar songs from your library.",
+                                color = Dim,
+                                fontSize = 13.sp,
+                            )
                             Toggle("Skip silence", Keys.silence)
                             OutlinedButton(onClick = { nav.sheet = "Equalizer" }) {
                                 Text("Equalizer & ReplayGain")

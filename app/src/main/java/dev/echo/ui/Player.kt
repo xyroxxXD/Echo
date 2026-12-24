@@ -11,6 +11,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -20,7 +21,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.*
@@ -89,12 +92,62 @@ fun Modifier.skipGesture(audio: Listen): Modifier {
 @Composable
 fun Heart(t: Track) {
     val vm = VM.current
-    Btn(
-        if (t.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-        "Favorite",
-        if (t.favorite) Accent else Ink,
+    val motion = Pref.current.motionEnabled()
+    val burst = remember(t.id) { Animatable(1f) }
+    var known by remember(t.id) { mutableStateOf(t.favorite) }
+    LaunchedEffect(t.id, t.favorite) {
+        if (t.favorite == known) return@LaunchedEffect
+        known = t.favorite
+        if (motion && t.favorite) {
+            burst.snapTo(0f)
+            burst.animateTo(1f, tween(560, easing = LinearOutSlowInEasing))
+        }
+    }
+    val color by
+        animateColorAsState(
+            if (t.favorite) Accent else Ink,
+            if (motion) tween(200) else snap(),
+            label = "Heart",
+        )
+    val spark = Accent
+    Box(
+        Modifier.drawBehind {
+                val p = burst.value
+                if (p >= 1f) return@drawBehind
+                drawCircle(
+                    spark.copy(alpha = .5f * (1f - p)),
+                    size.minDimension * (.18f + .34f * p),
+                    style = Stroke(5.dp.toPx() * (1f - p)),
+                )
+                repeat(7) { i ->
+                    val angle = Math.toRadians(i * 360.0 / 7 - 90)
+                    val reach = size.minDimension * (.24f + .36f * p)
+                    drawCircle(
+                        spark.copy(alpha = 1f - p),
+                        2.6.dp.toPx() * (1f - .6f * p),
+                        center +
+                            Offset(
+                                (kotlin.math.cos(angle) * reach).toFloat(),
+                                (kotlin.math.sin(angle) * reach).toFloat(),
+                            ),
+                    )
+                }
+            }
+            .graphicsLayer {
+                // Dips, then overshoots, and is back at rest when the burst ends.
+                val p = burst.value
+                val pop = if (p < 1f) kotlin.math.sin(p * Math.PI * 2.0 - .9) * (1f - p) * .5 else 0.0
+                scaleX = (1.0 + pop).toFloat()
+                scaleY = scaleX
+            }
     ) {
-        vm.heart(t)
+        Btn(
+            if (t.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            "Favorite",
+            color,
+        ) {
+            vm.heart(t)
+        }
     }
 }
 
@@ -146,21 +199,31 @@ fun Mini(t: Track, sheet: PlayerSheet, motion: PlayerMotion) {
                 if (compact) 28 else 13,
             )
             if (playing) PlayingBars(Modifier.padding(start = 8.dp))
-            Names(
-                t.title,
-                error ?: t.artist,
+            TrackChange(
+                t,
                 Modifier.weight(1f).padding(horizontal = 10.dp).then(motion.metadata),
-                marquee = true,
-            )
+            ) { song ->
+                Names(
+                    song.title,
+                    error?.takeIf { song.id == t.id } ?: song.artist,
+                    Modifier.fillMaxWidth(),
+                    marquee = true,
+                )
+            }
             if (!compact) Box(motion.favorite) { Heart(t) }
             Box(motion.playback) {
-                Btn(
-                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    if (playing) "Pause" else "Play",
-                    color = Accent,
-                    size = 31,
+                val press = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = { audio.toggle() },
+                    interactionSource = press,
+                    modifier = Modifier.pressMotion(press),
                 ) {
-                    audio.toggle()
+                    MorphIcon(
+                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (playing) "Pause" else "Play",
+                        31.dp,
+                        Accent,
+                    )
                 }
             }
             if (docked || compact) Btn(Icons.Rounded.SkipNext, "Skip forward") { audio.next() }
@@ -280,6 +343,11 @@ fun FullPlayer(t: Track, sheet: PlayerSheet, motion: PlayerMotion) {
                                         .dp
                                 )
                                 .then(motion.art)
+                                .coverMotion(
+                                    t.id,
+                                    LocalPlaying.current,
+                                    rests = style != "Turntable",
+                                )
                                 .reactive(true)
                                 .shadow(
                                     15.dp,
@@ -314,24 +382,27 @@ fun FullPlayer(t: Track, sheet: PlayerSheet, motion: PlayerMotion) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (glass) Spacer(Modifier.width(48.dp))
-                        Column(
-                            Modifier.weight(1f).then(motion.metadata),
-                            horizontalAlignment =
-                                if (glass) Alignment.CenterHorizontally else Alignment.Start,
-                        ) {
-                            Text(
-                                t.title,
-                                if (scrollText) Modifier.basicMarquee(iterations = Int.MAX_VALUE)
-                                else Modifier,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 25.sp,
-                                maxLines = 1,
-                            )
-                            Label(
-                                t.artist,
-                                if (scrollText) Modifier.basicMarquee() else Modifier,
-                                size = 17,
-                            )
+                        TrackChange(t, Modifier.weight(1f).then(motion.metadata)) { song ->
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                horizontalAlignment =
+                                    if (glass) Alignment.CenterHorizontally else Alignment.Start,
+                            ) {
+                                Text(
+                                    song.title,
+                                    if (scrollText)
+                                        Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                                    else Modifier,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 25.sp,
+                                    maxLines = 1,
+                                )
+                                Label(
+                                    song.artist,
+                                    if (scrollText) Modifier.basicMarquee() else Modifier,
+                                    size = 17,
+                                )
+                            }
                         }
                         Box(motion.favorite) { Heart(t) }
                     }

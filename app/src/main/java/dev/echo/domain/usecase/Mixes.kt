@@ -45,6 +45,10 @@ fun List<Track>.mix(
     }
 }
 
+/** Songs to follow [track] with, similar ones first, leaving out everything in [used]. */
+fun List<Track>.continuation(track: Track, used: Set<String>, seed: Long): List<Track> =
+    filter { it.id == track.id || it.id !in used }.radio(track, seed).drop(1).take(20)
+
 fun List<Track>.radio(track: Track, seed: Long): List<Track> {
     val songs = filter { !it.podcast && it.available && it.id != track.id }
     val related =

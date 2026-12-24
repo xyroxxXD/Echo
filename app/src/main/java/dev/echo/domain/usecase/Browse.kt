@@ -2,6 +2,7 @@ package dev.echo.domain.usecase
 
 import androidx.compose.runtime.Immutable
 import dev.echo.data.local.Track
+import dev.echo.data.local.remote
 import dev.echo.data.repository.Catalog
 
 /**
@@ -165,7 +166,14 @@ fun Catalog.home(filter: String, memories: Set<String> = emptySet()): Map<String
 
 fun Catalog.smart(source: List<Track> = tracks) =
     listOf(
-        Shelf("Favorites", source.filter { it.favorite }, "Smart"),
+        // Hearted server songs belong here too, although the library itself lists only local ones.
+        Shelf(
+            "Favorites",
+            (source + originals.filter { it.remote })
+                .filter { it.favorite }
+                .distinctBy { it.id },
+            "Smart",
+        ),
         Shelf(
             "Most Played",
             source.filter { it.plays > 0 }.sortedByDescending { it.plays },

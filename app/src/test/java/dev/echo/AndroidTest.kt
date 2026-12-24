@@ -49,6 +49,15 @@ class AndroidTest {
                     .setPackagesForUid(context.applicationInfo.uid, context.packageName)
                 val name = ComponentName(context, PlaybackService::class.java)
                 val intent = Intent(MediaSessionService.SERVICE_INTERFACE).setComponent(name)
+                // The first scan finds no real files and would hide the songs a test inserts. Turned
+                // off any later, it still runs once the watcher has settled.
+                // Settings outlive a test, so each one starts from the defaults.
+                runBlocking {
+                    Settings(context).edit {
+                        it.clear()
+                        it[Keys.automatic] = false
+                    }
+                }
                 service = Robolectric.buildService(PlaybackService::class.java, intent).create()
                 playback = service.get()
                 shadowOf(context)
@@ -79,12 +88,15 @@ class AndroidTest {
         compose.onNodeWithText("Favorites").assertExists()
     }
 
-    private fun capture(suffix: String) {
+    private fun capture(suffix: String, sheet: Boolean = false) {
         compose.waitForIdle()
         System.getenv("ECHO_TEST_CAPTURE")?.let { path ->
             java.io.File(path + suffix).outputStream().use { out ->
                 compose.runOnIdle {
-                    val view = compose.activity.window.decorView
+                    // A bottom sheet lives in a window of its own.
+                    val view =
+                        if (sheet) android.view.inspector.WindowInspector.getGlobalWindowViews().last()
+                        else compose.activity.window.decorView
                     val image =
                         Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                     view.draw(Canvas(image))
@@ -112,7 +124,6 @@ class AndroidTest {
                     duration = 1800000,
                 )
         runBlocking {
-            playback.repository.set(Keys.automatic, false)
             playback.db.synchronize(listOf(track), emptyMap(), emptyList())
             playback.db.save(PodcastProgress(track.id, 720000, false, System.currentTimeMillis()))
             playback.db.playlist("Sunday rotation", listOf(track.id))
@@ -232,7 +243,6 @@ class AndroidTest {
                     )
             }
         runBlocking {
-            playback.repository.set(Keys.automatic, false)
             playback.db.synchronize(tracks, emptyMap(), emptyList())
         }
         compose.waitUntil(10000) {
@@ -300,7 +310,6 @@ class AndroidTest {
                 )
         compose.waitForIdle()
         runBlocking {
-            playback.repository.set(Keys.automatic, false)
             playback.db.synchronize(
                 listOf(track),
                 mapOf(track.id to "[00:00.00]First <00:01.00>verse\n[00:04.25]Another line"),
@@ -364,7 +373,6 @@ class AndroidTest {
         val track = sample().copy(title = "Morning Light", uri = "file:///music/example.flac")
         compose.waitForIdle()
         runBlocking {
-            playback.repository.set(Keys.automatic, false)
             playback.db.synchronize(listOf(track), emptyMap(), emptyList())
         }
         compose.runOnIdle { playback.player.setMediaItem(track.item()) }
@@ -577,7 +585,6 @@ class AndroidTest {
         runBlocking {
             playback.repository.set(Keys.theme, "Dark")
             playback.repository.set(Keys.dynamic, true)
-            playback.repository.set(Keys.automatic, false)
             playback.repository.set(Keys.reduceMotion, true)
             playback.db.synchronize(
                 listOf(song, b, c),
@@ -636,6 +643,80 @@ class AndroidTest {
         }
         assertEquals(1245L, playback.bridge.state.value.position)
         assertTrue(playback.bridge.state.value.shuffle)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun reorderPlaylistAndQueue() {
+        val names = listOf("Amber", "Birch", "Cedar", "Dune", "Ember", "Fjord", "Grove", "Harbor")
+        val songs = names.mapIndexed { i, name ->
+            sample().copy(id = name, title = name, albumId = "al$i", uri = "file:///music/$name")
+        }
+        // Long enough for the header to scroll away.
+        val many = songs + List(12) { i -> songs[0].copy(id = "x$i", title = "Extra $i") }
+        runBlocking {
+            playback.db.synchronize(many, emptyMap(), emptyList())
+            playback.db.playlist("Road trip", many.map { it.id })
+        }
+        fun waitFor(text: String) =
+            compose.waitUntil(10000) {
+                compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+        compose.onNodeWithText("Library").performClick()
+        waitFor("Road trip")
+        compose.onNodeWithText("Road trip").performClick()
+        capture(".detail.png")
+        compose.onNodeWithContentDescription("Reorder songs").performClick()
+        fun handle(row: Int) =
+            compose.onAllNodesWithContentDescription("Drag to reorder", useUnmergedTree = true)[row]
+        handle(0).performTouchInput {
+            down(center)
+            repeat(17) { moveBy(androidx.compose.ui.geometry.Offset(0f, 10f)) }
+        }
+        capture(".arrange.png")
+        handle(0).performTouchInput { up() }
+        compose.waitUntil(10000) {
+            runBlocking { playback.db.allEntries() }.take(3).map { it.trackId } ==
+                listOf("Birch", "Cedar", "Amber")
+        }
+        compose.onNodeWithContentDescription("Stop reordering").performClick()
+        compose
+            .onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Birch")))
+            .performScrollToIndex(9)
+        compose.onNodeWithContentDescription("Play all").assertIsDisplayed()
+        capture(".collapsed.png")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor("Never Played")
+
+        // The software canvas behind capture() cannot draw shared elements.
+        runBlocking { playback.repository.set(Keys.reduceMotion, true) }
+        compose.runOnIdle {
+            playback.player.setMediaItems(songs.map { it.item() })
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(380))
+        }
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithTag("mini").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("mini").performClick()
+        capture(".now.png")
+        compose.onNodeWithText("Up next").performClick()
+        compose.onNodeWithText("Endless queue").assertIsDisplayed()
+        compose.onAllNodesWithText("Birch").onLast().performTouchInput { swipeLeft() }
+        // The sheet takes the next change once the player has reported this one.
+        compose.waitUntil(10000) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            playback.bridge.state.value.ids.size == 7
+        }
+        compose.waitForIdle()
+        assertEquals("Cedar", playback.player.getMediaItemAt(1).mediaId)
+        handle(1).performTouchInput {
+            down(center)
+            repeat(14) { moveBy(androidx.compose.ui.geometry.Offset(0f, 10f)) }
+        }
+        capture(".queue.png", sheet = true)
+        handle(1).performTouchInput { up() }
+        compose.waitUntil(10000) { playback.player.getMediaItemAt(3).mediaId == "Cedar" }
+        assertEquals("Dune", playback.player.getMediaItemAt(1).mediaId)
     }
 
     @Test

@@ -1,7 +1,8 @@
 # Echo: notes for coding agents
 
-Echo is an offline Android music and podcast player. It plays only local files. It has no
-network features and no accounts.
+Echo is an offline-first Android music and podcast player. It plays local files without an
+account. The one network feature is the optional connection to the user's own Navidrome server
+(`data/remote/`).
 
 ## Build and check
 
@@ -33,6 +34,7 @@ Kotlin 2.0, Jetpack Compose with Material 3, Hilt, Room, DataStore Preferences, 
   - `Waveform.kt`: decoded amplitude peaks.
   - `Chapters.kt`: ID3 CHAP, MP4 `chpl` and Vorbis `CHAPTERnnn`.
   - `Mp4Tags.kt`: M4A/M4B `ilst` writer; streams `mdat` and fixes `stco`/`co64` offsets.
+  - `Moves.kt`: matches moved or renamed files, so they keep their history.
   - `Tempo.kt`, `Analyzer.kt`: tempo and loudness measurement behind the Smart mixes.
 - `data/repository/`: `LibraryRepository` (catalog flow, DAO access, folder watcher),
   `TagRepository`, `PlaylistFiles` (.m3u import and export), `LyricsFiles` (.lrc write-back),
@@ -45,12 +47,15 @@ Kotlin 2.0, Jetpack Compose with Material 3, Hilt, Room, DataStore Preferences, 
   - `Effects.kt`: EQ presets, `FxConfig` and the per-session effect rack.
   - `Crossfade.kt`: crossfade between two players. `ShuffleCarry.kt` carries the shuffle order
     over to the incoming player.
+  - `Plays.kt`, `Recovery.kt`: when a song counts as played, and what happens when one fails.
   - `Shake.kt`, `Skips.kt`, `EchoTile.kt`: shake detection, early-skip rule, Quick Settings tile.
 - `viewmodel/MainViewModel.kt`: the one ViewModel. UI reads it through `VM.current`.
 - `ui/`: Compose screens. The composition locals used everywhere are `VM`, `Nav`, `Pref`,
   `DB` and `Active` (the current track). `Settings.kt` holds the shared controls
   (`Toggle`, `Adjust`, `Section`); `App.kt` holds `Title`, `Label` and `Chips`.
 - `ui/PlayerSheet.kt`: the drag-to-open player sheet (`SheetPhysics` decides fling or snap).
+- `ui/Motion.kt`: shared animations (page entrances, `MorphIcon`, `TrackChange`, `glide`). Gate
+  every new one on `Pref.current.motionEnabled()`. `ui/Reorder.kt` is drag to reorder.
 - `ui/icons/`: Echo's own icons, as extension properties named like the Material icons they
   replace. Import each one by name (`import dev.echo.ui.icons.Share`): an explicit import wins
   over the Material wildcard imports, so `Icons.Rounded.Share` draws Echo's icon. `IconsTest`
@@ -86,4 +91,5 @@ Kotlin 2.0, Jetpack Compose with Material 3, Hilt, Room, DataStore Preferences, 
   signs the release APK, and updates must install over existing installs.
 - Do not commit an `Echo-debug.apk` built on your machine. Only the maintainer rebuilds and
   signs it.
-- Do not add network access, analytics or accounts.
+- Do not contact any host except the Navidrome server the user entered. Do not add analytics or
+  accounts.

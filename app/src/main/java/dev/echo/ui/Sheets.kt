@@ -22,12 +22,12 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.echo.data.local.*
 import dev.echo.domain.usecase.*
@@ -37,7 +37,6 @@ import dev.echo.ui.icons.Close
 import dev.echo.ui.icons.Delete
 import dev.echo.ui.icons.DeleteOutline
 import dev.echo.ui.icons.DirectionsCar
-import dev.echo.ui.icons.DragHandle
 import dev.echo.ui.icons.Edit
 import dev.echo.ui.icons.Favorite
 import dev.echo.ui.icons.FileUpload
@@ -47,7 +46,6 @@ import dev.echo.ui.icons.PlaylistPlay
 import dev.echo.ui.icons.QueueMusic
 import dev.echo.ui.icons.Radio
 import dev.echo.ui.icons.RemoveCircleOutline
-import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -336,11 +334,10 @@ fun Queue(now: State<Now>) {
     val index by now.select { it.index }
     val playing by now.select { it.playing }
     val list = rememberLazyListState(index.coerceAtLeast(0))
-    val height = with(LocalDensity.current) { 68.dp.toPx() }
-    var dragged by remember { mutableIntStateOf(-1) }
-    var offset by remember { mutableFloatStateOf(0f) }
-    val localScope = rememberCoroutineScope()
+    val reorder = rememberReorder(list)
     val queueName by now.select { it.queueName }
+    // Moves and removals show at once; the player reports the same order a moment later.
+    var shown by remember(ids) { mutableStateOf(ids) }
     Action("Switch queue · " + queueName, Icons.AutoMirrored.Rounded.QueueMusic) {
         nav.sheet = "Saved queues"
     }
@@ -348,79 +345,101 @@ fun Queue(now: State<Now>) {
         nav.save = ids.mapNotNull(data.index::get)
         nav.sheet = ""
     }
+    Box(Modifier.padding(horizontal = 21.dp)) { Toggle("Endless queue", Keys.endless) }
     LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.74f), state = list) {
-        itemsIndexed(ids, key = { i, id -> "$i:$id" }) { i, id ->
+        itemsIndexed(shown, key = { i, id -> "$i:$id" }) { i, id ->
             val t = data.index[id]
-            var x by remember(id) { mutableFloatStateOf(0f) }
-            Row(
-                Modifier.height(68.dp)
-                    .fillMaxWidth()
-                    .zIndex(if (dragged == i) 1f else 0f)
-                    .graphicsLayer {
-                        translationX = x
-                        translationY = if (dragged == i) offset else 0f
+            val current = i == index && shown == ids
+            SwipeAway(
+                Modifier.reorderRow(reorder, i, shown.size),
+                {
+                    if (shown.getOrNull(i) == id && shown == ids) {
+                        shown = shown.filterIndexed { at, _ -> at != i }
+                        vm.audio.remove(i)
                     }
-                    .background(if (dragged == i) Raised else MaterialTheme.colorScheme.surface)
-                    .pointerInput(i, id) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (kotlin.math.abs(x) > size.width / 3) vm.audio.remove(i)
-                                x = 0f
-                            },
-                            onDragCancel = { x = 0f },
-                        ) { c, dx ->
-                            c.consume()
-                            x += dx
-                        }
-                    }
-                    .clickable { vm.audio.jump(i) }
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                },
             ) {
-                Art(t, Modifier.size(46.dp))
-                if (playing && i == index) PlayingBars(Modifier.padding(start = 8.dp))
-                Names(
-                    t?.title ?: id.substringAfterLast('/'),
-                    t?.artist.orEmpty(),
-                    Modifier.weight(1f).padding(horizontal = 14.dp),
-                    i == index,
-                )
-                if (t != null) Label(clock(t.duration), size = 12)
-                Icon(
-                    Icons.Rounded.DragHandle,
-                    "Drag to reorder",
-                    Modifier.size(46.dp)
-                        .pointerInput(i, ids) {
-                            detectVerticalDragGestures(
-                                onDragStart = {
-                                    dragged = i
-                                    offset = 0f
-                                },
-                                onDragCancel = { dragged = -1 },
-                                onDragEnd = {
-                                    vm.audio.move(
-                                        i,
-                                        (i + (offset / height).roundToInt()).coerceIn(ids.indices),
-                                    )
-                                    dragged = -1
-                                },
-                            ) { c, dy ->
-                                c.consume()
-                                offset += dy
-                                val target = i + (offset / height).roundToInt()
-                                val range = list.layoutInfo.visibleItemsInfo
-                                if (
-                                    range.isNotEmpty() &&
-                                        (target > range.last().index ||
-                                            target < range.first().index)
-                                )
-                                    localScope.launch { list.scrollBy(dy) }
-                            }
+                Row(
+                    Modifier.height(ReorderHeight)
+                        .fillMaxWidth()
+                        .background(
+                            if (reorder.dragged == i) Raised
+                            else if (current)
+                                Accent.copy(.10f)
+                                    .compositeOver(MaterialTheme.colorScheme.surface)
+                            else MaterialTheme.colorScheme.surface
+                        )
+                        .clickable { vm.audio.jump(i) }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Art(t, Modifier.size(46.dp))
+                    if (playing && current) PlayingBars(Modifier.padding(start = 8.dp))
+                    Names(
+                        t?.title ?: id.substringAfterLast('/'),
+                        t?.artist.orEmpty(),
+                        Modifier.weight(1f).padding(horizontal = 14.dp),
+                        current,
+                    )
+                    if (t != null) Label(clock(t.duration), size = 12)
+                    ReorderHandle(reorder, i, shown.size) { from, to ->
+                        if (shown == ids) {
+                            shown = shown.moved(from, to)
+                            vm.audio.move(from, to)
                         }
-                        .padding(9.dp),
-                )
+                    }
+                }
             }
         }
+    }
+}
+
+/** A queue row that follows a sideways swipe, shows what it will do and flies out or back. */
+@Composable
+private fun SwipeAway(modifier: Modifier, remove: () -> Unit, content: @Composable () -> Unit) {
+    val x = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val motion = Pref.current.motionEnabled()
+    val action by rememberUpdatedState(remove)
+    val warn = MaterialTheme.colorScheme.error
+    var width by remember { mutableIntStateOf(1) }
+    val armed by remember { derivedStateOf { kotlin.math.abs(x.value) > width / 3f } }
+    val toRight by remember { derivedStateOf { x.value > 0f } }
+    val moved by remember { derivedStateOf { x.value != 0f } }
+    Box(
+        modifier
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointerInput(motion) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            if (armed) {
+                                val side = if (x.value > 0) width else -width
+                                if (motion) x.animateTo(side.toFloat(), tween(150))
+                                action()
+                                x.snapTo(0f)
+                            } else if (motion) x.animateTo(0f, spring(.7f, 420f))
+                            else x.snapTo(0f)
+                        }
+                    },
+                    onDragCancel = { scope.launch { x.snapTo(0f) } },
+                ) { change, dx ->
+                    change.consume()
+                    scope.launch { x.snapTo(x.value + dx) }
+                }
+            }
+    ) {
+        if (moved)
+            Box(
+                Modifier.matchParentSize()
+                    .background(warn.copy(if (armed) .34f else .14f))
+                    .padding(horizontal = 24.dp),
+                contentAlignment =
+                    if (toRight) Alignment.CenterStart else Alignment.CenterEnd,
+            ) {
+                Icon(Icons.Rounded.Delete, null, tint = warn)
+            }
+        Box(Modifier.graphicsLayer { translationX = x.value }) { content() }
     }
 }
 

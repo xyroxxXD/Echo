@@ -34,8 +34,10 @@ import dev.echo.data.local.*
 import dev.echo.domain.usecase.*
 import dev.echo.playback.*
 import dev.echo.ui.icons.Add
+import dev.echo.ui.icons.ArrowBack
 import dev.echo.ui.icons.AutoAwesome
 import dev.echo.ui.icons.Close
+import dev.echo.ui.icons.DragHandle
 import dev.echo.ui.icons.FileOpen
 import dev.echo.ui.icons.Folder
 import dev.echo.ui.icons.GridView
@@ -74,8 +76,36 @@ fun Routes.options(s: Shelf) {
 
 @Composable
 fun Empty(text: String) {
-    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = Dim, textAlign = TextAlign.Center)
+    val ring = Accent
+    Column(
+        Modifier.fillMaxWidth().arrive(1).padding(horizontal = 40.dp, vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Echo's concentric arcs, fading outward around a quiet note.
+        Box(
+            Modifier.size(112.dp).drawBehind {
+                for (i in 1..3) drawCircle(
+                    ring.copy(alpha = .30f - .08f * i),
+                    size.minDimension / 2f * (.40f + .19f * i),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()),
+                )
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.QueueMusic,
+                null,
+                Modifier.size(30.dp),
+                tint = ring.copy(.85f),
+            )
+        }
+        Text(
+            text,
+            Modifier.padding(top = 14.dp),
+            color = Dim,
+            textAlign = TextAlign.Center,
+            lineHeight = 21.sp,
+        )
     }
 }
 
@@ -445,9 +475,11 @@ fun Search() {
                         key = { _, s -> kind + ":" + s.key },
                         contentType = { _, _ -> "Row" },
                     ) { i, s ->
-                        ShelfRow(s, i) {
-                            if (!s.single) nav.open(s, vm)
-                            else vm.playResult(s.cover!!, results, searchMode)
+                        Box(Modifier.glide(this)) {
+                            ShelfRow(s, i) {
+                                if (!s.single) nav.open(s, vm)
+                                else vm.playResult(s.cover!!, results, searchMode)
+                            }
                         }
                     }
                 }
@@ -604,13 +636,13 @@ fun LibraryScreen() {
                 verticalArrangement = Arrangement.spacedBy(17.dp),
             ) {
                 gridItems(rows, key = { _, s -> s.kind + ":" + s.key }) { i, s ->
-                    Tile(s, Modifier.fillMaxWidth().arrive(i)) { open(s) }
+                    Tile(s, Modifier.glide(this@gridItems).fillMaxWidth().arrive(i)) { open(s) }
                 }
             }
         else
             LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                 itemsIndexed(rows, key = { _, s -> s.kind + ":" + s.key }) { i, s ->
-                    ShelfRow(s, i) { open(s) }
+                    Box(Modifier.glide(this)) { ShelfRow(s, i) { open(s) } }
                 }
             }
     }
@@ -661,33 +693,136 @@ fun Detail(group: Shelf) {
             else group.items.mapNotNull { db.index[it.id] }
         }
     val shelf = remember(items, group) { group.copy(items = items) }
-    // Read through State, so the row click lambdas stay the same when the catalog re-emits.
-    val queue by rememberUpdatedState(items)
-    LazyColumn {
-        item(contentType = "Header") {
-            Column(
-                Modifier.fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Tint.current, Color.Transparent))),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Top(group.kind, { nav.detail = null }) {
-                    Btn(Icons.Rounded.MoreVert, "Collection options") { nav.options(shelf) }
+    val list = rememberLazyListState()
+    val sortable = group.kind == "Playlists" && items.size > 1
+    var arranging by remember { mutableStateOf(false) }
+    val reorder = rememberReorder(list, lead = 1)
+    var shown by remember(items) { mutableStateOf(items) }
+    val data by rememberUpdatedState(db)
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = list) {
+            item(contentType = "Header") {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Tint.current, Color.Transparent))),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Top(group.kind, { nav.detail = null }) {
+                        if (sortable)
+                            Btn(
+                                if (arranging) Icons.Rounded.Close else Icons.Rounded.DragHandle,
+                                if (arranging) "Stop reordering" else "Reorder songs",
+                                if (arranging) Accent else Ink,
+                            ) {
+                                arranging = !arranging
+                            }
+                        Btn(Icons.Rounded.MoreVert, "Collection options") { nav.options(shelf) }
+                    }
+                    ShelfArt(shelf, Modifier.recede(list).size(208.dp), 28)
+                    Title(group.title, Modifier.padding(16.dp), 26)
+                    Label(
+                        listOf(group.subtitle, trackCount(items.size), clock(shelf.duration))
+                            .filter { it.isNotBlank() }
+                            .joinToString("  •  ")
+                    )
+                    PlayButtons(items)
                 }
-                ShelfArt(shelf, Modifier.size(208.dp), 28)
-                Title(group.title, Modifier.padding(16.dp), 26)
-                Label(
-                    listOf(group.subtitle, trackCount(items.size), clock(shelf.duration))
-                        .filter { it.isNotBlank() }
-                        .joinToString("  •  ")
-                )
-                PlayButtons(items)
             }
+            if (sortable && arranging)
+                arrangeRows(shown, reorder) { from, to ->
+                    val id = group.key.toLong()
+                    val rows = data.playable(id)
+                    if (rows.size == shown.size) {
+                        // The new order shows at once; the database confirms it a moment later.
+                        shown = shown.moved(from, to)
+                        vm.move(id, rows[from].ordinal, rows[to].ordinal)
+                    }
+                }
+            else songRows(group, items)
         }
-        itemsIndexed(items, key = { i, t -> "$i:" + t.id }, contentType = { _, _ -> "Row" }) { i, t
-            ->
-            if (group.kind == "Duplicates")
-                Text(t.path, Modifier.padding(horizontal = 18.dp), color = Dim, fontSize = 12.sp)
-            ShelfRow(t.row(), i) { vm.play(queue, i, explicit = group.kind == "Playlists") }
+        CollapsedBar(group, items, list)
+    }
+}
+
+/** Shrinks and fades a header cover while the list scrolls over it. */
+@Composable
+private fun Modifier.recede(list: LazyListState): Modifier {
+    if (!Pref.current.motionEnabled()) return this
+    return graphicsLayer {
+        val away = if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset else 0
+        val part = (away / 300.dp.toPx()).coerceIn(0f, 1f)
+        translationY = away * .38f
+        scaleX = 1f - .22f * part
+        scaleY = scaleX
+        alpha = 1f - .85f * part
+    }
+}
+
+/** A slim title bar once the header has scrolled away, so back and play stay in reach. */
+@Composable
+private fun BoxScope.CollapsedBar(group: Shelf, items: List<Track>, list: LazyListState) {
+    val nav = Nav.current
+    val vm = VM.current
+    val shown by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    val motion = Pref.current.motionEnabled()
+    AnimatedVisibility(
+        shown,
+        Modifier.align(Alignment.TopCenter),
+        enter =
+            if (motion) fadeIn(tween(160)) + slideInVertically(tween(220)) { -it / 2 }
+            else EnterTransition.None,
+        exit =
+            if (motion) fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 2 }
+            else ExitTransition.None,
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .shadow(6.dp)
+                .background(lerp(MaterialTheme.colorScheme.background, Tint.current, .55f))
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Btn(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { nav.detail = null }
+            Title(group.title, Modifier.weight(1f).padding(start = 4.dp), 18, 1)
+            Btn(Icons.Rounded.PlayArrow, "Play all", Accent, 30) { vm.play(items, explicit = true) }
+        }
+    }
+}
+
+private fun LazyListScope.songRows(group: Shelf, items: List<Track>) {
+    itemsIndexed(items, key = { i, t -> "$i:" + t.id }, contentType = { _, _ -> "Row" }) { i, t ->
+        val vm = VM.current
+        // Read through State, so the row click lambda stays the same when the catalog re-emits.
+        val queue by rememberUpdatedState(items)
+        if (group.kind == "Duplicates")
+            Text(t.path, Modifier.padding(horizontal = 18.dp), color = Dim, fontSize = 12.sp)
+        ShelfRow(t.row(), i) { vm.play(queue, i, explicit = group.kind == "Playlists") }
+    }
+}
+
+/** Playlist rows to drag into a new order, one lazy item per song after the header. */
+private fun LazyListScope.arrangeRows(
+    items: List<Track>,
+    reorder: Reorder,
+    move: (Int, Int) -> Unit,
+) {
+    itemsIndexed(items, key = { i, t -> "arrange:$i:" + t.id }, contentType = { _, _ -> "Drag" }) {
+        i,
+        t ->
+        Row(
+            Modifier.reorderRow(reorder, i, items.size)
+                .height(ReorderHeight)
+                .fillMaxWidth()
+                .background(
+                    if (reorder.dragged == i) Raised else MaterialTheme.colorScheme.background
+                )
+                .padding(start = 17.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Label("${i + 1}", Modifier.width(30.dp))
+            Art(t, Modifier.size(46.dp))
+            Names(t.title, t.artist, Modifier.weight(1f).padding(horizontal = 13.dp))
+            ReorderHandle(reorder, i, items.size, move)
         }
     }
 }

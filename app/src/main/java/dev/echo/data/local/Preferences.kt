@@ -122,6 +122,7 @@ object Keys {
     val curve = stringPreferencesKey("fadeCurve")
     val oled = booleanPreferencesKey("oled")
     val accent = stringPreferencesKey("accent")
+    val endless = booleanPreferencesKey("endlessQueue")
     val gapless = booleanPreferencesKey("gapless")
     val silence = booleanPreferencesKey("silence")
     val fade = intPreferencesKey("crossfade")

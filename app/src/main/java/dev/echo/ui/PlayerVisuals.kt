@@ -100,11 +100,11 @@ fun Transport(icon: ImageVector, label: String, primary: Boolean = false, onClic
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        MorphIcon(
             icon,
             label,
-            Modifier.size(if (primary) 44.dp else 32.dp),
-            tint = if (primary) OnAccent else Ink,
+            if (primary) 44.dp else 32.dp,
+            if (primary) OnAccent else Ink,
         )
     }
 }
